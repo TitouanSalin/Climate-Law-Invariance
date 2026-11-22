@@ -101,8 +101,6 @@ def train_run(cfg: dict, seed: int, run_dir: str | Path | None = None, device=No
         data.normalizer.save(norm_path)
     if not (run_dir / "config.yaml").exists():
         save_config({**cfg, "seed": int(seed)}, run_dir / "config.yaml")
-    for period in periods:
-        data.load(period)
 
     model = build_model(cfg, data).to(device)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -110,12 +108,14 @@ def train_run(cfg: dict, seed: int, run_dir: str | Path | None = None, device=No
 
     max_epochs = int(tcfg.get("max_epochs", 50))
     best_path, last_path = run_dir / "best.pt", run_dir / "last.pt"
-    if max_epochs == 0:  # e.g. the random-encoder control
+    if max_epochs == 0:  # e.g. the random-encoder control: no data loading needed
         torch.save({"model": model.checkpoint_state(), "epoch": 0}, best_path)
         summary = {"untrained": True, "best_epoch": 0, "seed": int(seed), "name": cfg.get("name")}
         save_json(summary, done_path)
         logger.info("Saved untrained model (max_epochs = 0).")
         return summary
+    for period in periods:
+        data.load(period)
 
     lr, wd = float(tcfg.get("lr", 1e-3)), float(tcfg.get("weight_decay", 1e-3))
     optimizer = torch.optim.AdamW(model.optimizer_param_groups(lr, wd))

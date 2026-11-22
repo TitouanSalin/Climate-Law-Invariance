@@ -357,7 +357,9 @@ class ClimaXModel(nn.Module):
         xs = self._prep(x)
         pos = self.pos_embed[p]
         amp = x.device.type == "cuda" and self.use_bf16
-        with torch.no_grad(), torch.autocast(device_type=x.device.type, dtype=torch.bfloat16, enabled=amp):
+        # bf16 where supported (Ampere/Ada: A-series, RTX 4090); fp16 on older GPUs (RTX 20xx, GTX 1080 Ti)
+        amp_dtype = torch.bfloat16 if (amp and torch.cuda.is_bf16_supported()) else torch.float16
+        with torch.no_grad(), torch.autocast(device_type=x.device.type, dtype=amp_dtype, enabled=amp):
             tokens, V, P = self.extractor.forward_frozen(xs, pos, self.lead_time)
         tokens = tokens.float()
         if self.finetune_last_block:  # gradients flow unless the caller disabled them
