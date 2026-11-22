@@ -1,0 +1,20 @@
+# Two-scale Lorenz-96 (Lorenz 1996): K slow, J fast variables per slow one. F = "climate".
+inherit: [../common.yaml]
+l96:
+  out_dir: ${CLIMLAW_ROOT}/data/l96
+  K: 36
+  J: 10
+  h: 1.0
+  b: 10.0
+  c: 10.0
+  dt: 0.001
+  sample_every: 50          # 0.05 model time units between stored samples
+  spinup_mtu: 20.0
+  n_samples: 40000          # 2000 time units per run
+  runs:
+    hist:   {F: 10.0, seed: 1}   # labelled reference climate
+    early:  {F: 12.0, seed: 2}   # unlabelled alignment climate
+    late14: {F: 14.0, seed: 4}   # extra OOD climate
+    late:   {F: 16.0, seed: 3}   # main OOD climate
+    late18: {F: 18.0, seed: 5}   # extra OOD climate
+    twin:   {F: 10.0, seed: 6}   # independent twin of hist (internal-variability null)

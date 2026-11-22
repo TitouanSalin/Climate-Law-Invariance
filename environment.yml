@@ -1,0 +1,23 @@
+# conda env create -f environment.yml && conda activate climlaw
+name: climlaw
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy
+  - scipy
+  - pandas
+  - scikit-learn
+  - pyyaml
+  - matplotlib
+  - xarray
+  - zarr
+  - fsspec
+  - gcsfs
+  - aiohttp
+  - cftime
+  - pytest
+  - pip
+  - pip:
+      - torch            # CUDA wheels from PyPI work on the CSLab gpunodes
+      - -e .

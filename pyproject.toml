@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "climlaw"
+version = "0.1.0"
+description = "Distribution vs. law invariance of learned climate representations (CSC2539 final project)"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Titouan Salin" }]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "pandas>=2.0",
+    "scikit-learn>=1.3",
+    "pyyaml>=6.0",
+    "matplotlib>=3.7",
+    "torch>=2.1",
+    "xarray>=2023.6",
+    "zarr>=2.16",
+    "fsspec>=2023.6",
+    "gcsfs>=2023.6",
+    "aiohttp>=3.8",
+    "cftime>=1.6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

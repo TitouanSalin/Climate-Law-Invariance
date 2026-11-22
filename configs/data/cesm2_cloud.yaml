@@ -1,0 +1,36 @@
+# CESM2 r4i1p1f1 daily fields from the public Pangeo cloud archive (verified 2026-11-22).
+# 13 of the 16 Columbia variables are available for historical + ssp585 (ta850/ta500/wap500 are not);
+# the 850-500 hPa layer temperature is derived from zg (hypsometric equation).
+# Values are stored as float16 minus a per-variable offset (store_offset) to keep ~0.01 precision.
+inherit: [../common.yaml]
+extraction:
+  source_id: CESM2
+  grid_label: gn
+  protocol: auto            # gcs (gcsfs, anonymous) or https
+  catalog_cache: ${CLIMLAW_ROOT}/data/catalog/pangeo_cesm2.csv
+  out_dir: ${CLIMLAW_ROOT}/data/cesm2
+  lat_band: 30.0
+  block_days: 365
+  n_workers: 6
+  variables:
+    - {name: tas, source: tas, units: K, store_offset: 273.15}
+    - {name: huss, source: huss, scale: 1000.0, units: g kg-1}
+    - {name: pr, source: pr, scale: 86400.0, units: mm day-1}
+    - {name: psl, source: psl, scale: 0.01, units: hPa, store_offset: 1000.0}
+    - {name: rsds, source: rsds, units: W m-2}
+    - {name: sfcWind, source: sfcWind, units: m s-1}
+    - {name: hus, source: hus, levels_pa: [85000, 50000], scale: 1000.0, units: g kg-1}
+    - {name: ua, source: ua, levels_pa: [85000, 50000], units: m s-1}
+    - {name: va, source: va, levels_pa: [85000, 50000], units: m s-1}
+    - {name: zg, source: zg, levels_pa: [85000, 50000], units: m, store_offset: [1500.0, 5800.0]}
+  optional_variables:       # set enabled: true to also extract them (~0.4 GB per period each)
+    - {name: hurs, source: hurs, units: "%", enabled: false}
+    - {name: prw, source: prw, table: Eday, units: kg m-2, enabled: false}
+    - {name: hfls, source: hfls, units: W m-2, enabled: false}
+    - {name: rlut, source: rlut, units: W m-2, enabled: false}
+    - {name: clt, source: clt, units: "%", enabled: false}
+  stores:
+    - {name: historical, experiment_id: historical, member_id: r4i1p1f1, years: [1985, 2014]}
+    - {name: ssp585_early, experiment_id: ssp585, member_id: r4i1p1f1, years: [2015, 2044]}
+    - {name: ssp585_late, experiment_id: ssp585, member_id: r4i1p1f1, years: [2071, 2100]}
+    - {name: historical_r1, experiment_id: historical, member_id: r1i1p1f1, years: [1985, 2014]}

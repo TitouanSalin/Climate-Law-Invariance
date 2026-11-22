@@ -1,0 +1,26 @@
+# Data, runs and results live in $CLIMLAW_ROOT (outside the repository)
+/workdir/
+/data/
+/runs/
+/results/
+/pretrained/
+*.ckpt
+*.pt
+*.npy
+*.npz
+logs/*
+!logs/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/

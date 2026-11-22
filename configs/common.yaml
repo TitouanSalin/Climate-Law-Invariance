@@ -1,0 +1,7 @@
+# Shared paths. Set CLIMLAW_ROOT to a work directory with ~40 GB free, e.g.
+#   export CLIMLAW_ROOT=/path/to/your/workdir/climlaw
+paths:
+  root: ${CLIMLAW_ROOT}
+  data: ${CLIMLAW_ROOT}/data
+  runs: ${CLIMLAW_ROOT}/runs
+  results: ${CLIMLAW_ROOT}/results

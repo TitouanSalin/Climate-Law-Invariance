@@ -1,0 +1,6 @@
+# CERA variant: alignment = swdn
+inherit: [base.yaml]
+name: swdn
+model:
+  alignment: {method: swdn}
+  loss: {lambda_pred: 0.1, lambda_align: 0.45}

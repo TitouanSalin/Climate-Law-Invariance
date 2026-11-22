@@ -1,0 +1,9 @@
+# CERA-SINDy: shared sparse latent dynamics across climates ("align laws, not distributions"),
+# no distribution alignment. Label-free: uses (t, t+1) pairs of hist and early.
+inherit: [base.yaml]
+name: sindy
+model:
+  dynamics: {enabled: true, dims: 8, degree: 2, shared: true, controls: true}
+  loss: {lambda_pred: 0.1, lambda_align: 0.0, lambda_dyn: 0.3, lambda_l1: 0.001}
+train:
+  threshold: {start: 10, every: 5, tau: 0.02}

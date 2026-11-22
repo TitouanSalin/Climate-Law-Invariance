@@ -1,0 +1,3 @@
+inherit: [base.yaml]
+name: random_encoder
+train: {max_epochs: 0}

@@ -1,0 +1,42 @@
+inherit: [../common.yaml]
+experiment: l96
+dataset:
+  kind: l96
+  store_dir: ${CLIMLAW_ROOT}/data/l96
+  inputs: [X]
+  target: U                 # sub-grid coupling term (parameterisation target)
+  log1p: []
+  controls: none
+  patch: {kind: window, width: 8}
+  periods:
+    hist:   {store: hist}
+    early:  {store: early}
+    late:   {store: late}
+    late14: {store: late14}
+    late18: {store: late18}
+    twin:   {store: twin}
+  splits:
+    hist:  {train: {frac: [0.0, 0.7]}, val: {frac: [0.7, 0.8]}, test: {frac: [0.8, 1.0]}}
+    early: {train: {frac: [0.0, 0.8]}, val: {frac: [0.8, 1.0]}}
+model:
+  kind: cera
+  encoder: mlp
+  ae_hidden: [128, 128]
+  latent_dim: 16
+  align_dims: 12
+  analysis_latent: aligned
+  predictor: {hidden_dim: 128, n_hidden: 5}
+  alignment: {method: none, n_projections: 32}
+  dynamics: {enabled: false}
+  loss: {lambda_pred: 0.1, lambda_align: 0.0, lambda_dyn: 0.0, lambda_l1: 0.0}
+train:
+  device: auto
+  batch_size: 1024
+  steps_per_epoch: 300
+  max_epochs: 40
+  patience: 6
+  lr: 0.001
+  weight_decay: 0.0001
+  val_batches: 10
+  grad_clip: 5.0
+  num_threads: 8

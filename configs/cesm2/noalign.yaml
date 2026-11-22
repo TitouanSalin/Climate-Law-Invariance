@@ -1,0 +1,6 @@
+# CERA variant: alignment = none
+inherit: [base.yaml]
+name: noalign
+model:
+  alignment: {method: none}
+  loss: {lambda_pred: 0.1, lambda_align: 0.0}

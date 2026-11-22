@@ -1,0 +1,6 @@
+# Lorenz-96 CERA variant: alignment = swd
+inherit: [base.yaml]
+name: swd
+model:
+  alignment: {method: swd}
+  loss: {lambda_pred: 0.1, lambda_align: 0.45}
