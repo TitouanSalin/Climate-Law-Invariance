@@ -1,7 +1,7 @@
 #!/bin/bash
 # Sourced by every sbatch script. Edit the two defaults below once (or export the variables).
 # CLIMLAW_ROOT: work directory holding data/, runs/, results/ (~40 GB, see README "Storage").
-export CLIMLAW_ROOT="${CLIMLAW_ROOT:-/path/to/your/workdir/climlaw}"
+export CLIMLAW_ROOT="${CLIMLAW_ROOT:-/w/20262/tsalin/climlaw}"
 CONDA_SH="${CONDA_SH:-$HOME/miniforge3/etc/profile.d/conda.sh}"
 CONDA_ENV="${CONDA_ENV:-climlaw}"
 
