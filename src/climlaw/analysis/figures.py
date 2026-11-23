@@ -184,11 +184,31 @@ def fig_d2_boxes(d2p: pd.DataFrame, out_dir: Path, ood: str = "late") -> list[Pa
     return _save(fig, out_dir, "fig_d2_law_invariance")
 
 
+def informative_quantiles(d3: pd.DataFrame, min_rel_change: float = 0.02) -> tuple[list[str], list[str]]:
+    """Main-OOD signal-ratio columns whose *true* change is large enough for a ratio to be meaningful.
+
+    A quantile is kept when the median |true change| exceeds ``min_rel_change`` times the range of the
+    reference quantiles (e.g. the median of the Lorenz-96 sub-grid term barely moves, so its ratio is
+    pure noise).  Returns (kept, dropped) column names.
+    """
+    cols = [c for c in d3.columns if c.startswith("signal_ratio_q") and "__" not in c]
+    tags = [c.replace("signal_ratio_", "") for c in cols]
+    ref = [f"{t}_true_ref" for t in tags if f"{t}_true_ref" in d3]
+    spread = (d3[ref].max(axis=1) - d3[ref].min(axis=1)).median() if ref else np.nan
+    kept, dropped = [], []
+    for col, tag in zip(cols, tags):
+        delta = d3.get(f"delta_{tag}_true")
+        ok = delta is None or not np.isfinite(spread) or spread <= 0 or \
+            float(delta.abs().median()) >= min_rel_change * spread
+        (kept if ok else dropped).append(col)
+    return kept, dropped
+
+
 def fig_d3_quantiles(d3: pd.DataFrame, out_dir: Path) -> list[Path]:
     import matplotlib.pyplot as plt
 
     apply_style()
-    cols = [c for c in d3.columns if c.startswith("signal_ratio_q")]
+    cols, dropped = informative_quantiles(d3)
     order = [n for n in MODEL_STYLE if n in set(d3["name"])]
     fig, axes = plt.subplots(1, len(cols), figsize=(FULL_W, 0.28 * len(order) + 0.9), sharey=True)
     axes = np.atleast_1d(axes)
@@ -207,7 +227,11 @@ def fig_d3_quantiles(d3: pd.DataFrame, out_dir: Path) -> list[Path]:
     axes[0].set_yticks(range(len(order)), [style(n)[2] for n in order])
     axes[0].invert_yaxis()
     fig.supxlabel("Predicted / true change of the quantile (1 = preserved, 0 = erased)", fontsize=7.5, color=INK2)
-    fig.suptitle("D3 — climate-change signal preservation", x=0.01, ha="left", fontsize=8.5)
+    title = "D3 — climate-change signal preservation"
+    if dropped:
+        names = ", ".join(c.replace("signal_ratio_", "").replace("p", ".") for c in dropped)
+        title += f"  (omitted: {names}, true change < 2% of the range)"
+    fig.suptitle(title, x=0.01, ha="left", fontsize=8.5)
     fig.tight_layout()
     return _save(fig, out_dir, "fig_d3_signal_preservation")
 
