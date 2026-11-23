@@ -4,4 +4,4 @@ model:
   dynamics: {enabled: true, dims: 4, degree: 2, shared: true, controls: false}
   loss: {lambda_pred: 0.1, lambda_align: 0.0, lambda_dyn: 0.3, lambda_l1: 0.001}
 train:
-  threshold: {start: 8, every: 4, tau: 0.02}
+  threshold: {start: 8, every: 4, stop: 28, tau: 0.03}   # thresholds at 8..28, then 12 epochs with a fixed mask

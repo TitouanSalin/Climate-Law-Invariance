@@ -48,6 +48,10 @@ def diagnose(entry: dict, dcfg: dict, logger) -> tuple[dict | None, list[dict], 
     d1_lat = _load(adir / "latents_d1.npz")
     d1_row = {**tag, **run_d1({k: d1_lat[k] for k in d1_lat}, ref="hist", seed=int(dcfg.get("seed", 0)),
                               n_projections=int(dcfg.get("d1", {}).get("n_projections", 200)))}
+    if (adir / "info.json").exists():  # size of the law learned during training (CERA-SINDy only)
+        table = load_json(adir / "info.json").get("dynamics_table")
+        if table is not None:
+            d1_row["n_active_train"] = len(table)
 
     Z = {p: sindy[p] for p in periods}
     U = {p: sindy.get(f"{p}_u") for p in periods}

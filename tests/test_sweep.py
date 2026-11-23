@@ -27,3 +27,14 @@ def test_selection_rule_ignores_default_runs(tmp_path):
         d1.to_csv(tmp_path / tag / "d1.csv", index=False)
     out = merge_tags(tmp_path, ["a", "b"], "merged")
     assert len(pd.read_csv(out / "d1.csv")) == len(d1)  # duplicates removed
+
+
+def test_v2_grid_and_dims_in_names():
+    from climlaw.analysis.sweep import GRIDS, l96_grid_sindy_v2
+
+    p = parse_name(sweep_name("sindy_per_climate", lambda_dyn=0.6, tau=0.03, dims=12))
+    assert p["base"] == "sindy_per_climate" and p["dims"] == 12 and p["tau"] == 0.03
+    grid = l96_grid_sindy_v2()
+    assert len(grid) == 36 and len({g["family"] for g in grid}) == 6
+    assert any("model.dynamics.dims=12" in g["overrides"] for g in grid)
+    assert set(GRIDS) == {"align_sindy_v1", "sindy_v2"}

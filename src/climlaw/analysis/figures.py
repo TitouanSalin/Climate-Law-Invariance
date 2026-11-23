@@ -362,42 +362,46 @@ def fig_sweep_alignment(summary: pd.DataFrame, out_dir: Path) -> list[Path]:
     return _save(fig, out_dir, "fig_sweep_alignment")
 
 
-def fig_sweep_sindy(summary: pd.DataFrame, out_dir: Path) -> list[Path]:
-    """CERA-SINDy grid: metrics against tau, one line per lambda_dyn; shared law vs one law per climate."""
+def fig_sweep_sindy(summary: pd.DataFrame, out_dir: Path, base: str = "sindy") -> list[Path]:
+    """CERA-SINDy grid for one variant (shared law or one law per climate): metrics against tau,
+    one line per lambda_dyn, one row per number of latent dims under the law (if swept)."""
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
 
     apply_style()
-    metrics = [m for m in [("n_active_hist", "Active terms in D2 law", None)] + SWEEP_METRICS[1:] if m[0] in summary]
-    bases = [b for b in ("sindy", "sindy_per_climate") if (summary["base"] == b).any()]
-    if not bases:
+    sub = summary[(summary["base"] == base) & summary["tau"].notna()]
+    if sub.empty:
         return []
-    fig, axes = plt.subplots(len(bases), len(metrics), figsize=(FULL_W, 1.9 * len(bases) + 0.5),
+    first = ("n_active_train", "Active terms, learned law", None) if "n_active_train" in sub and \
+        sub["n_active_train"].notna().any() else ("n_active_hist", "Active terms in D2 law", None)
+    metrics = [m for m in [first] + SWEEP_METRICS[1:] if m[0] in sub]
+    dims = sorted(sub["dims"].dropna().unique()) if "dims" in sub and sub["dims"].notna().any() else [None]
+    fig, axes = plt.subplots(len(dims), len(metrics), figsize=(FULL_W, 1.7 * len(dims) + 0.6),
                              layout="constrained", squeeze=False, sharex=True)
-    lds = sorted(summary.loc[summary["base"].isin(bases), "lambda_dyn"].dropna().unique())
-    colors = ORDINAL_BLUE[-len(lds):] if len(lds) <= len(ORDINAL_BLUE) else None
+    lds = sorted(sub["lambda_dyn"].dropna().unique())
+    colors = ORDINAL_BLUE[-len(lds):] if len(lds) <= len(ORDINAL_BLUE) else [None] * len(lds)
     ref = summary[summary["name"] == "noalign"]
-    for r, base in enumerate(bases):
+    for r, d in enumerate(dims):
+        rows = sub if d is None else sub[sub["dims"] == d]
         for c, (col, title, hline) in enumerate(metrics):
             ax = axes[r, c]
             for k, ld in enumerate(lds):
-                grp = summary[(summary["base"] == base) & (summary["lambda_dyn"] == ld)]
-                _metric_panels(ax, grp["tau"].values, grp[col].values, colors[k] if colors else None, "o",
-                               f"λ_dyn = {ld:g}")
-            if not ref.empty and col in ref and col != "n_active_hist":
+                grp = rows[rows["lambda_dyn"] == ld]
+                _metric_panels(ax, grp["tau"].values, grp[col].values, colors[k], "o", f"λ_dyn = {ld:g}")
+            if not ref.empty and col in ref and not col.startswith("n_active"):
                 ax.axhline(ref[col].values[0], color=FAMILY_COLORS["none"], linewidth=0.9, zorder=0)
             if hline is not None:
                 ax.axhline(hline, color=MUTED, linewidth=0.8, zorder=0)
             ax.set_xscale("log")
             if r == 0:
                 ax.set_title(title, loc="left", color=INK2)
-            if r == len(bases) - 1:
+            if r == len(dims) - 1:
                 ax.set_xlabel("threshold τ")
-        axes[r, 0].set_ylabel(style(base)[2])
-    handles = [Line2D([], [], color=colors[k] if colors else None, marker="o", markersize=4, label=f"λ_dyn = {ld:g}")
+        if d is not None:
+            axes[r, 0].set_ylabel(f"{int(d)} dims under the law")
+    handles = [Line2D([], [], color=colors[k], marker="o", markersize=4, label=f"λ_dyn = {ld:g}")
                for k, ld in enumerate(lds)]
     handles.append(Line2D([], [], color=FAMILY_COLORS["none"], linewidth=0.9, label="NoAlign"))
     fig.legend(handles=handles, loc="outside lower center", ncols=len(handles))
-    fig.suptitle("CERA-SINDy sweep: shared law (top) vs one law per climate (bottom)", x=0.01, ha="left",
-                 fontsize=8.5)
-    return _save(fig, out_dir, "fig_sweep_sindy")
+    fig.suptitle(f"{style(base)[2]} sweep (mean over seeds)", x=0.01, ha="left", fontsize=8.5)
+    return _save(fig, out_dir, f"fig_sweep_{base}")

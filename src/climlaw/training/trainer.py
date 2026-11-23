@@ -153,16 +153,23 @@ def train_run(cfg: dict, seed: int, run_dir: str | Path | None = None, device=No
             optimizer.step()
             for key, value in out.items():
                 acc[key].append(float(value.detach()))
+        thresholded = False
         if dyn is not None and thr:
             start, every = int(thr.get("start", 10)), int(thr.get("every", 5))
-            if epoch >= start and (epoch - start) % every == 0:
+            stop = int(thr.get("stop", max_epochs))
+            if start <= epoch <= stop and (epoch - start) % every == 0:
                 n_active = dyn.threshold_(float(thr.get("tau", 0.02)))
-                logger.info("Sequential thresholding: %d active coefficients", n_active)
+                thresholded = True
+                # Model selection restarts after every thresholding step, so the saved best model always has
+                # the final sparsity pattern (otherwise best.pt can be a pre-threshold, non-sparse model).
+                best_val, wait = float("inf"), 0
+                logger.info("Sequential thresholding: %d active coefficients (model selection restarted)", n_active)
         val = evaluate(model, val_batches, device)
         row = {"epoch": epoch, "time_s": round(time.time() - t0, 2),
                **{f"train_{k}": float(np.mean(v)) for k, v in acc.items()}, **{f"val_{k}": v for k, v in val.items()}}
         if dyn is not None:
             row["n_active_terms"] = dyn.n_active()
+            row["thresholded"] = thresholded
         history.append(row)
         if val["total"] < best_val - 1e-7:
             best_val, best_epoch, wait = val["total"], epoch, 0

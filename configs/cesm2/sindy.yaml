@@ -6,4 +6,4 @@ model:
   dynamics: {enabled: true, dims: 8, degree: 2, shared: true, controls: true}
   loss: {lambda_pred: 0.1, lambda_align: 0.0, lambda_dyn: 0.3, lambda_l1: 0.001}
 train:
-  threshold: {start: 10, every: 5, tau: 0.02}
+  threshold: {start: 10, every: 5, stop: 40, tau: 0.05}   # thresholds at 10..40, then fine-tuning with a fixed mask

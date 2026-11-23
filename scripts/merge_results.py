@@ -27,11 +27,12 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--results-root", default=None, help="default: $CLIMLAW_ROOT/results")
     ap.add_argument("--tol", type=float, default=0.01, help="hist-test R2 tolerance of the selection rule")
+    ap.add_argument("--exclude", nargs="*", default=[], help="run names to drop (superseded runs)")
     ap.add_argument("--overwrite", action="store_true")
     args = ap.parse_args()
     log = get_logger("climlaw.merge")
     root = Path(args.results_root or Path(os.environ["CLIMLAW_ROOT"]) / "results") / args.experiment
-    out = merge_tags(root, args.tags, args.out, args.overwrite)
+    out = merge_tags(root, args.tags, args.out, args.overwrite, args.exclude)
     d1 = pd.read_csv(out / "d1.csv")
     d2s = pd.read_csv(out / "d2_summary.csv")
     d2p = pd.read_csv(out / "d2_patches.csv")
@@ -44,7 +45,8 @@ def main() -> None:
 
     fig_dir = out / "figures"
     figures.fig_sweep_alignment(summary, fig_dir)
-    figures.fig_sweep_sindy(summary, fig_dir)
+    for base in ("sindy", "sindy_per_climate"):
+        figures.fig_sweep_sindy(summary, fig_dir, base)
     figures.fig_h1_alignment_vs_signal(d1, d3, fig_dir)
     figures.fig_h2_distribution_vs_law(d1, d2s, fig_dir)
     keep = set(selection["selected"]) | {"noalign", "random_encoder", "raw", "physics", "climax"}
