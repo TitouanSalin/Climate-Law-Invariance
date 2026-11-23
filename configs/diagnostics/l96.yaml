@@ -24,6 +24,7 @@ d2:
   dt: 0.05                    # model time units per step
   dense_ablation: true
   dense_max_patches: 6
+  dense_periods: [late]       # dense-MLP ablation only for the main OOD climate (cost)
 d3:
   ref_period: hist
   ref_split: test

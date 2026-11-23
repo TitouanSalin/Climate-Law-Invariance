@@ -24,6 +24,7 @@ d2:
   dt: 1.0                     # days per step (e-folding times in days)
   dense_ablation: true
   dense_max_patches: 10
+  dense_periods: [late]
 d3:
   ref_period: hist
   ref_split: test             # 2010-2014

@@ -143,7 +143,7 @@ def patch_law_metrics(Y: dict[str, np.ndarray], U: dict[str, np.ndarray | None],
         row[f"tau1_hist_at_{period}"] = float(tau_hist[0])
         row[f"tau1_own_{period}"] = float(tau_own[0])
         row[f"n_active_{period}"] = own.n_active()
-        if cfg.get("dense_ablation", False):
+        if cfg.get("dense_ablation", False) and period in cfg.get("dense_periods", [period]):
             d_t, d_o = _dense_transfer(Y["hist"], U.get("hist"), Y[period], U.get(period), fit_frac, seed)
             row[f"dense_r2_transfer_{period}"] = d_t
             row[f"dense_r2_own_{period}"] = d_o
