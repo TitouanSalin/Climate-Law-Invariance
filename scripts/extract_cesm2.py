@@ -24,7 +24,7 @@ def main() -> None:
     ap.add_argument("--stores", nargs="*", default=None, help="subset of store names")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--workers", type=int, default=None)
-    ap.add_argument("--override", nargs="*", default=[], help="key.sub=value overrides")
+    ap.add_argument("--override", nargs="*", action="extend", default=[], help="key.sub=value overrides")
     args = ap.parse_args()
     cfg = load_config(args.config, args.override)
     run_from_config(cfg, args.stores, args.dry_run, args.workers, get_logger("climlaw.extract"))

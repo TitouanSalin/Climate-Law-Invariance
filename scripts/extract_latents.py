@@ -27,7 +27,7 @@ def main() -> None:
     ap.add_argument("--no-baselines", action="store_true")
     ap.add_argument("--device", default="auto")
     ap.add_argument("--overwrite", action="store_true")
-    ap.add_argument("--override", nargs="*", default=[])
+    ap.add_argument("--override", nargs="*", action="extend", default=[])
     args = ap.parse_args()
     logger = get_logger("climlaw.extract")
     dcfg = load_config(args.config, args.override)

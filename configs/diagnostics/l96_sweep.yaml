@@ -1,0 +1,7 @@
+# Lorenz-96 hyper-parameter sweep: same diagnostics as l96.yaml, models given per family on the
+# command line (--override "models=[...]"), no baselines (already in v1), no dense ablation (cost).
+inherit: [l96.yaml]
+models: []
+baselines: []
+d2:
+  dense_ablation: false

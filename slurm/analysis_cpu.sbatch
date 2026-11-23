@@ -9,5 +9,5 @@
 #SBATCH --output=logs/%x-%j.out
 source slurm/env.sh
 CONFIG="$1"; TAG="${2:?usage: sbatch slurm/analysis_cpu.sbatch <diagnostics config> <tag>}"; shift 2
-python scripts/extract_latents.py --config "$CONFIG" --device cpu "$@"
-python scripts/run_diagnostics.py --config "$CONFIG" --tag "$TAG"
+python scripts/extract_latents.py --config "$CONFIG" --device cpu "$@"   # extra args: --override ... only
+python scripts/run_diagnostics.py --config "$CONFIG" --tag "$TAG" "$@"

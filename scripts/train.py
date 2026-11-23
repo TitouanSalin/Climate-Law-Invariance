@@ -22,7 +22,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None, help="auto | cuda | cpu (default: train.device)")
     ap.add_argument("--run-dir", default=None, help="override the run directory")
-    ap.add_argument("--override", nargs="*", default=[])
+    ap.add_argument("--override", nargs="*", action="extend", default=[])
     args = ap.parse_args()
     cfg = load_config(args.config, args.override)
     device = get_device(args.device) if args.device else None

@@ -22,7 +22,7 @@ def main() -> None:
     ap.add_argument("--tag", required=True)
     ap.add_argument("--overwrite", action="store_true")
     ap.add_argument("--no-figures", action="store_true")
-    ap.add_argument("--override", nargs="*", default=[])
+    ap.add_argument("--override", nargs="*", action="extend", default=[])
     args = ap.parse_args()
     dcfg = load_config(args.config, args.override)
     logger = get_logger("climlaw.diagnostics")

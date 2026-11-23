@@ -18,7 +18,7 @@ from climlaw.utils import get_logger
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True)
-    ap.add_argument("--override", nargs="*", default=[])
+    ap.add_argument("--override", nargs="*", action="extend", default=[])
     args = ap.parse_args()
     run_from_config(load_config(args.config, args.override), get_logger("climlaw.l96"))
 

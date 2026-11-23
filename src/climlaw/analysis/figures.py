@@ -36,9 +36,32 @@ MODEL_STYLE = {  # name -> (family, marker, label)
 COLUMN_W, FULL_W = 3.25, 6.875
 
 
+def base_name(name: str) -> str:
+    """Sweep runs (e.g. ``swd_la0.25``) share the style of their method."""
+    from .sweep import parse_name
+
+    return parse_name(name)["base"] if name not in MODEL_STYLE else name
+
+
 def style(name: str) -> tuple[str, str, str, bool]:
-    family, marker, label = MODEL_STYLE.get(name, ("baseline", "o", name))
+    family, marker, label = MODEL_STYLE.get(base_name(name), ("baseline", "o", name))
     return FAMILY_COLORS[family], marker, label, family == "baseline"
+
+
+def display_label(name: str) -> str:
+    """Method label plus swept values, e.g. 'CERA-SWD (λa=0.25)'."""
+    from .sweep import parse_name
+
+    label = style(name)[2]
+    prm = parse_name(name)
+    extras = [f"{k}={prm[f]:g}" for k, f in (("λa", "lambda_align"), ("λd", "lambda_dyn"), ("τ", "tau"))
+              if prm[f] == prm[f]]
+    return f"{label} ({', '.join(extras)})" if extras and name not in MODEL_STYLE else label
+
+
+def model_order(names) -> list[str]:
+    keys = list(MODEL_STYLE)
+    return sorted(set(names), key=lambda n: (keys.index(base_name(n)) if base_name(n) in keys else len(keys), n))
 
 
 def apply_style() -> None:
@@ -72,9 +95,12 @@ def _save(fig, out_dir: Path, name: str) -> list[Path]:
 def _legend_handles(names):
     from matplotlib.lines import Line2D
 
-    handles = []
+    handles, seen = [], set()
     for name in names:
         color, marker, label, hollow = style(name)
+        if label in seen:  # one entry per method, whatever the swept value
+            continue
+        seen.add(label)
         handles.append(Line2D([], [], linestyle="none", marker=marker, markersize=5,
                               markerfacecolor="none" if hollow else color, markeredgecolor=color,
                               markeredgewidth=1.0, label=label))
@@ -83,7 +109,8 @@ def _legend_handles(names):
 
 def _figure_legend(fig, names) -> None:
     """One legend below the panels (identity = colour family + marker shape + name)."""
-    fig.legend(handles=_legend_handles(names), loc="outside lower center", ncols=min(len(names), 5),
+    handles = _legend_handles(names)
+    fig.legend(handles=handles, loc="outside lower center", ncols=min(len(handles), 5),
                handletextpad=0.3, columnspacing=1.2)
 
 
@@ -158,7 +185,7 @@ def fig_d2_boxes(d2p: pd.DataFrame, out_dir: Path, ood: str = "late") -> list[Pa
     metrics = [(f"transfer_ratio_{ood}", "Transfer ratio", 1.0), (f"coef_dist_norm_{ood}", "Law change / null", 1.0),
                (f"jaccard_{ood}", "Support Jaccard", 1.0), (f"spec_logratio_{ood}", "|log τ ratio|", 0.0)]
     metrics = [m for m in metrics if m[0] in d2p]
-    order = [n for n in MODEL_STYLE if n in set(d2p["name"])] + sorted(set(d2p["name"]) - set(MODEL_STYLE))
+    order = model_order(d2p["name"])
     fig, axes = plt.subplots(1, len(metrics), figsize=(FULL_W, 0.28 * len(order) + 0.9), sharey=True)
     axes = np.atleast_1d(axes)
     for ax, (col, title, ref) in zip(axes, metrics):
@@ -177,7 +204,7 @@ def fig_d2_boxes(d2p: pd.DataFrame, out_dir: Path, ood: str = "late") -> list[Pa
             patch.set_linewidth(0.9)
         ax.axvline(ref, color=MUTED, linewidth=0.8, zorder=0)
         ax.set_title(title, loc="left")
-    axes[0].set_yticks(range(1, len(order) + 1), [style(n)[2] for n in order])
+    axes[0].set_yticks(range(1, len(order) + 1), [display_label(n) for n in order])
     axes[0].invert_yaxis()
     fig.suptitle(f"D2 — law invariance per patch (hist → {ood}), all seeds", x=0.01, ha="left", fontsize=8.5)
     fig.tight_layout()
@@ -209,7 +236,7 @@ def fig_d3_quantiles(d3: pd.DataFrame, out_dir: Path) -> list[Path]:
 
     apply_style()
     cols, dropped = informative_quantiles(d3)
-    order = [n for n in MODEL_STYLE if n in set(d3["name"])]
+    order = model_order(d3["name"])
     fig, axes = plt.subplots(1, len(cols), figsize=(FULL_W, 0.28 * len(order) + 0.9), sharey=True)
     axes = np.atleast_1d(axes)
     for ax, col in zip(axes, cols):
@@ -224,7 +251,7 @@ def fig_d3_quantiles(d3: pd.DataFrame, out_dir: Path) -> list[Path]:
         ax.axvline(1.0, color=MUTED, linewidth=0.8, zorder=1)
         ax.axvline(0.0, color=AXIS, linewidth=0.8, zorder=1)
         ax.set_title(col.replace("signal_ratio_", "").replace("p", "."), loc="left")
-    axes[0].set_yticks(range(len(order)), [style(n)[2] for n in order])
+    axes[0].set_yticks(range(len(order)), [display_label(n) for n in order])
     axes[0].invert_yaxis()
     fig.supxlabel("Predicted / true change of the quantile (1 = preserved, 0 = erased)", fontsize=7.5, color=INK2)
     title = "D3 — climate-change signal preservation"
@@ -291,3 +318,86 @@ def fig_l96_truth(truth: pd.DataFrame, out_dir: Path) -> list[Path]:
     ax.legend(ncols=len(Fs) + 1, loc="upper right")
     fig.tight_layout()
     return _save(fig, out_dir, "fig_l96_ground_truth")
+
+
+def _metric_panels(ax, x, y, color, marker, label, hollow=False):
+    order = np.argsort(x)
+    ax.plot(np.asarray(x)[order], np.asarray(y)[order], color=color, marker=marker, markersize=4,
+            markerfacecolor="none" if hollow else color, linewidth=1.2, label=label)
+
+
+SWEEP_METRICS = [("swd_hist_late", "Latent distance (D1)", None), ("signal_ratio_q99", "Signal ratio q99 (D3)", 1.0),
+                 ("r2_ood", "R² out of distribution", None), ("transfer_ratio_late", "Law transfer ratio (D2)", 1.0)]
+
+
+def fig_sweep_alignment(summary: pd.DataFrame, out_dir: Path) -> list[Path]:
+    """Metrics against lambda_align for the distribution-alignment methods (NoAlign drawn at 0)."""
+    import matplotlib.pyplot as plt
+
+    apply_style()
+    metrics = [m for m in SWEEP_METRICS if m[0] in summary]
+    fig, axes = plt.subplots(1, len(metrics), figsize=(FULL_W, 2.3), layout="constrained")
+    axes = np.atleast_1d(axes)
+    ref = summary[summary["name"] == "noalign"]
+    names = []
+    for base in ("marginal", "swd", "swdn"):
+        grp = summary[(summary["base"] == base) & summary["lambda_align"].notna()]
+        if grp.empty:
+            continue
+        names.append(base)
+        color, marker, label, hollow = style(base)
+        for ax, (col, title, _) in zip(axes, metrics):
+            x, y = grp["lambda_align"].values, grp[col].values
+            if not ref.empty:
+                x, y = np.append(x, 0.0), np.append(y, ref[col].values[0])
+            _metric_panels(ax, x, y, color, marker, label, hollow)
+    for ax, (col, title, hline) in zip(axes, metrics):
+        if hline is not None:
+            ax.axhline(hline, color=MUTED, linewidth=0.8, zorder=0)
+        ax.set_title(title, loc="left", color=INK2)
+        ax.set_xlabel("λ_align (0 = NoAlign)")
+    if names:
+        _figure_legend(fig, names)
+    fig.suptitle("Distribution alignment strength sweep (mean over seeds)", x=0.01, ha="left", fontsize=8.5)
+    return _save(fig, out_dir, "fig_sweep_alignment")
+
+
+def fig_sweep_sindy(summary: pd.DataFrame, out_dir: Path) -> list[Path]:
+    """CERA-SINDy grid: metrics against tau, one line per lambda_dyn; shared law vs one law per climate."""
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+
+    apply_style()
+    metrics = [m for m in [("n_active_hist", "Active terms in D2 law", None)] + SWEEP_METRICS[1:] if m[0] in summary]
+    bases = [b for b in ("sindy", "sindy_per_climate") if (summary["base"] == b).any()]
+    if not bases:
+        return []
+    fig, axes = plt.subplots(len(bases), len(metrics), figsize=(FULL_W, 1.9 * len(bases) + 0.5),
+                             layout="constrained", squeeze=False, sharex=True)
+    lds = sorted(summary.loc[summary["base"].isin(bases), "lambda_dyn"].dropna().unique())
+    colors = ORDINAL_BLUE[-len(lds):] if len(lds) <= len(ORDINAL_BLUE) else None
+    ref = summary[summary["name"] == "noalign"]
+    for r, base in enumerate(bases):
+        for c, (col, title, hline) in enumerate(metrics):
+            ax = axes[r, c]
+            for k, ld in enumerate(lds):
+                grp = summary[(summary["base"] == base) & (summary["lambda_dyn"] == ld)]
+                _metric_panels(ax, grp["tau"].values, grp[col].values, colors[k] if colors else None, "o",
+                               f"λ_dyn = {ld:g}")
+            if not ref.empty and col in ref and col != "n_active_hist":
+                ax.axhline(ref[col].values[0], color=FAMILY_COLORS["none"], linewidth=0.9, zorder=0)
+            if hline is not None:
+                ax.axhline(hline, color=MUTED, linewidth=0.8, zorder=0)
+            ax.set_xscale("log")
+            if r == 0:
+                ax.set_title(title, loc="left", color=INK2)
+            if r == len(bases) - 1:
+                ax.set_xlabel("threshold τ")
+        axes[r, 0].set_ylabel(style(base)[2])
+    handles = [Line2D([], [], color=colors[k] if colors else None, marker="o", markersize=4, label=f"λ_dyn = {ld:g}")
+               for k, ld in enumerate(lds)]
+    handles.append(Line2D([], [], color=FAMILY_COLORS["none"], linewidth=0.9, label="NoAlign"))
+    fig.legend(handles=handles, loc="outside lower center", ncols=len(handles))
+    fig.suptitle("CERA-SINDy sweep: shared law (top) vs one law per climate (bottom)", x=0.01, ha="left",
+                 fontsize=8.5)
+    return _save(fig, out_dir, "fig_sweep_sindy")
