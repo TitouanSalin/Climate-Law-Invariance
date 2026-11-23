@@ -3,7 +3,7 @@
 # CLIMLAW_ROOT: work directory holding data/, runs/, results/ (~40 GB, see README "Storage").
 export CLIMLAW_ROOT="${CLIMLAW_ROOT:-/w/20262/tsalin/climlaw}"
 CONDA_SH="${CONDA_SH:-$HOME/miniforge3/etc/profile.d/conda.sh}"
-CONDA_ENV="${CONDA_ENV:-climlaw}"
+CONDA_ENV="${CONDA_ENV:-/w/20262/tsalin/envs/climlaw}"   # env name or prefix path
 
 if [[ "$CLIMLAW_ROOT" == /path/to/* ]]; then
   echo "ERROR: set CLIMLAW_ROOT in slurm/env.sh (or export it) before submitting jobs." >&2
