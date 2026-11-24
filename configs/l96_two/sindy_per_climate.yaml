@@ -1,0 +1,5 @@
+# Step 3: one law per training climate (ablation); unseen climates use the linear interpolation in F
+inherit: [sindy.yaml]
+name: sindy_per_climate
+model:
+  dynamics: {shared: false, mode: per_climate}

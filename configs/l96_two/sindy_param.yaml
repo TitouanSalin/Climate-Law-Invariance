@@ -1,0 +1,5 @@
+# Step 3: parametric law  dz = Theta(z) (Xi0 + mu Xi1),  mu = (F - 10) / 6  (0 at F=10, 1 at F=16)
+inherit: [sindy.yaml]
+name: sindy_param
+model:
+  dynamics: {mode: parametric}

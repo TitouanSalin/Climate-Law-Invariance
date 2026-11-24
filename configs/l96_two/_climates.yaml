@@ -1,0 +1,15 @@
+# Step 3 of the L96 plan: two training climates far apart (labelled F=10, unlabelled F=16), the law is
+# tested in unseen climates: F=12 and F=14 (interpolation) and F=18 (extrapolation, main OOD period).
+# Mixin only (no inherit): each model file inherits its ../l96/<model>.yaml first, then this file.
+# Period names keep their role in the code base:  early = second (unlabelled) training climate,
+# late = main OOD climate.  F gives the forcing of each period (climate parameter of the parametric law).
+experiment: l96_two
+dataset:
+  periods:
+    hist:   {store: hist,   F: 10.0}   # labelled training climate
+    early:  {store: late,   F: 16.0}   # unlabelled training climate (alignment / law sharing)
+    mid12:  {store: early,  F: 12.0}   # unseen, interpolation
+    late14: {store: late14, F: 14.0}   # unseen, interpolation
+    late:   {store: late18, F: 18.0}   # unseen, extrapolation (main OOD period)
+    late18: {store: late18, F: 18.0}   # same store as late (kept from ../l96/base.yaml; not analysed)
+    twin:   {store: twin,   F: 10.0}   # internal-variability null

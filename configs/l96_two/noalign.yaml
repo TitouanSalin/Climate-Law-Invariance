@@ -1,0 +1,2 @@
+# Step 3 (two training climates F=10 & 16): noalign, same hyper-parameters as configs/l96/noalign.yaml
+inherit: [../l96/noalign.yaml, _climates.yaml]

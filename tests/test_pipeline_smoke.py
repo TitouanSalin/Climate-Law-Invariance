@@ -28,12 +28,17 @@ def test_end_to_end(experiment, cesm2_root, l96_root, tmp_path):
     else:
         root, ds = l96_root, l96_dataset_cfg(l96_root / "data" / "l96")
         enc, periods, base, transform, scaling = "mlp", ["hist", "early", "late", "twin"], ["raw"], "none", None
+        for period, F in {"hist": 10.0, "early": 12.0, "late": 16.0, "twin": 10.0}.items():
+            ds["periods"][period]["F"] = F  # climate parameter of the parametric law
     root = tmp_path  # runs/results of this test go to a fresh directory
     models = {
         "noalign": model_cfg(enc),
         "swdn": model_cfg(enc, method="swdn", lam_align=0.3),
         "sindy": model_cfg(enc, dynamics=True, dyn_dims=3),
     }
+    if experiment == "l96":
+        models["sindy_param"] = model_cfg(enc, dynamics=True, dyn_dims=3)
+        models["sindy_param"]["dynamics"].update({"mode": "parametric", "param_values": [10.0, 12.0]})
     device = get_device("cpu")
     for name, mc in models.items():
         cfg = _cfg(root, experiment, name, ds, mc)
@@ -63,3 +68,8 @@ def test_end_to_end(experiment, cesm2_root, l96_root, tmp_path):
     assert any(p.name.startswith("fig_h1") for p in figs) and any(p.name.startswith("fig_d2") for p in figs)
     info = json.loads((root / "runs" / experiment / "sindy" / "seed0" / "analysis" / "info.json").read_text())
     assert info["dynamics_table"] is not None
+    if experiment == "l96":
+        pinfo = json.loads((root / "runs" / experiment / "sindy_param" / "seed0" / "analysis" / "info.json").read_text())
+        assert pinfo["dynamics_mode"] == "parametric" and pinfo["climate_mu"]["late"] == pytest.approx(3.0)
+        assert {"law_skill_late", "law_skill_hist_law_late"} <= set(pinfo["law_skill"])
+        assert "law_skill_late" in d1.columns

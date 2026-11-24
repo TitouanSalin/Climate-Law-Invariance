@@ -5,9 +5,14 @@ learning of coordinates):    y_{t+1} - y_t = Theta(y_t, u_t) Xi
 
 * ``PolynomialLibrary`` — monomials of the state up to ``degree`` (+ bias) and the control inputs
   (linear), with readable term names.
-* ``SparseDynamics`` — coefficients ``Xi``; ``shared=True`` uses one Xi for all climates (law
-  alignment), ``shared=False`` one Xi per climate (ablation: same capacity, no invariance).
-  Sparsity: L1 penalty + sequential thresholding through a binary mask.
+* ``SparseDynamics`` — coefficients ``Xi``, three modes:
+    ``shared``      one Xi for all climates (law alignment);
+    ``per_climate`` one Xi per training climate (ablation: same capacity, no invariance);
+    ``parametric``  Xi(mu) = Xi0 + mu Xi1 with a climate parameter mu (0 = historical, 1 = second
+                    training climate): the law is shared "up to a sparse, forcing-proportional change".
+  Sparsity: L1 penalty + sequential thresholding through a binary mask (on Xi0 and Xi1 alike).
+  ``coefficients_at(mu)`` gives the law at any climate (per_climate: linear interpolation between
+  the two learned laws), which is what the unseen-climate diagnostics use.
 """
 
 from __future__ import annotations
@@ -56,20 +61,38 @@ class PolynomialLibrary(nn.Module):
 
 
 class SparseDynamics(nn.Module):
-    def __init__(self, library: PolynomialLibrary, n_state: int, n_sets: int = 1, init_scale: float = 1e-3) -> None:
+    MODES = ("shared", "per_climate", "parametric")
+
+    def __init__(self, library: PolynomialLibrary, n_state: int, n_sets: int | None = None, init_scale: float = 1e-3,
+                 mode: str | None = None) -> None:
         super().__init__()
+        if mode is None:  # backward compatible: n_sets=1 -> shared, n_sets=2 -> per_climate
+            mode = "shared" if (n_sets or 1) == 1 else "per_climate"
+        if mode not in self.MODES:
+            raise ValueError(f"Unknown dynamics mode {mode!r}; expected one of {self.MODES}")
+        n_sets = 1 if mode == "shared" else 2
         self.library = library
         self.n_state = n_state
         self.n_sets = n_sets
+        self.mode = mode
         self.xi = nn.Parameter(init_scale * torch.randn(n_sets, library.n_terms, n_state))
         self.register_buffer("mask", torch.ones(n_sets, library.n_terms, n_state))
 
     def coefficients(self) -> torch.Tensor:
         return self.xi * self.mask
 
+    def coefficients_at(self, mu: float) -> torch.Tensor:
+        """Law (n_terms, n_state) at climate parameter ``mu`` (training climates: mu = 0 and 1)."""
+        c = self.coefficients()
+        if self.mode == "shared":
+            return c[0]
+        if self.mode == "parametric":
+            return c[0] + float(mu) * c[1]
+        return (1.0 - float(mu)) * c[0] + float(mu) * c[1]
+
     def forward(self, y: torch.Tensor, u: torch.Tensor | None, climate: int = 0) -> torch.Tensor:
-        k = 0 if self.n_sets == 1 else int(climate)
-        return self.library(y, u) @ self.coefficients()[k]
+        """Training climates are indexed 0 (historical, mu = 0) and 1 (second climate, mu = 1)."""
+        return self.library(y, u) @ self.coefficients_at(float(climate))
 
     def l1(self) -> torch.Tensor:
         return self.coefficients().abs().mean()
@@ -92,7 +115,7 @@ class SparseDynamics(nn.Module):
                 for j in range(self.n_state):
                     value = float(coef[s, i, j])
                     if value != 0.0:
-                        rows.append({"set": s, "term": name, "target": f"y{j}", "coef": value})
+                        rows.append({"set": s, "term": name, "target": f"y{j}", "coef": value, "mode": self.mode})
         return rows
 
 

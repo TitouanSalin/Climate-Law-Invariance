@@ -1,0 +1,2 @@
+# Step 3 (two training climates F=10 & 16): swdn, same hyper-parameters as configs/l96/swdn.yaml
+inherit: [../l96/swdn.yaml, _climates.yaml]

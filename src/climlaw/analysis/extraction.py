@@ -102,6 +102,45 @@ def extract_representation(data: PatchDataset, rep, dcfg: dict, logger, with_d3:
     return {"sindy": sindy, "d1": d1, "d3": d3}
 
 
+@torch.no_grad()
+def trained_law_skill(dyn, sindy: dict, periods: list[str], dims: int, mu: dict[str, float],
+                      ref: str = "hist") -> dict[str, float]:
+    """One-step skill of the law learned *during training* (CERA-SINDy family) in every climate.
+
+    The law is evaluated in the historical frame used by the dynamics loss (hist mean / sd of the
+    first ``dims`` aligned dims) and at the climate parameter ``mu[period]``
+    (``SparseDynamics.coefficients_at``).  Skill = 1 - |dz - f(z)|^2 / |dz|^2 (0 = persistence).
+    Keys: ``law_skill_<period>`` at the period's own mu, ``law_skill_hist_law_<period>`` with the
+    historical law (mu = 0), to see what the climate dependence of the law buys.
+    """
+    z_ref = sindy[ref][..., :dims].reshape(-1, dims).astype(np.float64)
+    mean, sd = z_ref.mean(axis=0), z_ref.std(axis=0) + 1e-6
+    out = {}
+    for period in periods:
+        if period not in mu:
+            continue
+        y = (sindy[period][..., :dims].astype(np.float64) - mean) / sd  # (T, P, d)
+        y_t = torch.from_numpy(y[:-1].reshape(-1, dims)).float()
+        incr = torch.from_numpy((y[1:] - y[:-1]).reshape(-1, dims)).float()
+        theta = dyn.library(y_t, None)
+        denom = float(incr.pow(2).mean())
+        for key, m in ((f"law_skill_{period}", mu[period]), (f"law_skill_hist_law_{period}", 0.0)):
+            pred = theta @ dyn.coefficients_at(m).cpu()
+            out[key] = 1.0 - float((incr - pred).pow(2).mean()) / denom
+    return out
+
+
+def climate_parameters(ds_cfg: dict, periods: list[str], param_values: list[float]) -> dict[str, float]:
+    """mu = (F - F0) / (F1 - F0) for every period whose dataset entry gives its forcing ``F``."""
+    f0, f1 = (float(v) for v in param_values)
+    out = {}
+    for period in periods:
+        F = ds_cfg["periods"].get(period, {}).get("F")
+        if F is not None and f1 != f0:
+            out[period] = (float(F) - f0) / (f1 - f0)
+    return out
+
+
 def _save_outputs(out_dir: Path, result: dict, info: dict, overwrite: bool) -> None:
     targets = {"latents_sindy.npz": result["sindy"], "latents_d1.npz": result["d1"]}
     if result["d3"]:
@@ -145,6 +184,13 @@ def extract_run(run_dir: str | Path, dcfg: dict, device=None, logger=None, overw
             "has_predictor": has_pred, "best_epoch": ck.get("epoch"),
             "latent_dim": int(next(v for k, v in result["sindy"].items() if k in periods).shape[-1]),
             "dynamics_table": dyn.table() if dyn is not None else None}
+    if dyn is not None and getattr(dyn.library, "n_control", 0) == 0:
+        dyn = dyn.cpu()
+        mu = climate_parameters(cfg["dataset"], periods, getattr(model, "dyn_param_values", [0.0, 1.0]))
+        info["dynamics_mode"] = dyn.mode
+        info["climate_mu"] = mu
+        info["law_skill"] = trained_law_skill(dyn, result["sindy"], periods, model.dyn_dims, mu)
+        logger.info("Trained-law one-step skill: %s", {k: round(v, 3) for k, v in info["law_skill"].items()})
     _save_outputs(out_dir, result, info, overwrite)
     logger.info("Saved analysis files to %s", out_dir)
     return out_dir

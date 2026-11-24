@@ -1,0 +1,11 @@
+# Step 3 diagnostics: training climates F=10 (hist) & F=16 (early), unseen F=12 / 14 / 18.
+inherit: [l96.yaml]
+experiment: l96_two
+dataset_config: ../l96_two/noalign.yaml
+models: [noalign, marginal, swd, swdn, sindy, sindy_per_climate, sindy_param, random_encoder]
+baselines: [raw]
+periods: [hist, early, mid12, late14, late, twin]
+d1:
+  splits: {hist: test, early: all, mid12: all, late14: all, late: all}
+d3:
+  ood_periods: [late, late14, mid12, early]

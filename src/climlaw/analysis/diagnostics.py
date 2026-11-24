@@ -52,6 +52,7 @@ def diagnose(entry: dict, dcfg: dict, logger) -> tuple[dict | None, list[dict], 
         table = load_json(adir / "info.json").get("dynamics_table")
         if table is not None:
             d1_row["n_active_train"] = len(table)
+        d1_row.update(load_json(adir / "info.json").get("law_skill") or {})
 
     Z = {p: sindy[p] for p in periods}
     U = {p: sindy.get(f"{p}_u") for p in periods}

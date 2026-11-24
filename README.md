@@ -136,6 +136,13 @@ sbatch slurm/extract_latents.sbatch configs/diagnostics/l96.yaml
 sbatch slurm/extract_latents.sbatch configs/diagnostics/cesm2.yaml
 sbatch slurm/diagnostics.sbatch configs/diagnostics/l96.yaml v1
 sbatch slurm/diagnostics.sbatch configs/diagnostics/cesm2.yaml v1
+
+# 4. Lorenz-96 hyper-parameter sweeps (training -> analysis per family -> merge)
+bash slurm/submit_sweep_l96.sh --grid sindy_v2 --submit
+
+# 5. Lorenz-96 with two training climates (F=10 labelled, F=16 unlabelled; unseen F=12, 14, 18),
+#    incl. the parametric law Xi(F) = Xi0 + (F-10)/6 Xi1 (configs/l96_two/), training + analysis
+bash slurm/submit_training.sh l96_two --submit --analysis v1
 ```
 
 Results land in `$CLIMLAW_ROOT/results/<experiment>/<tag>/` (`d1.csv`, `d2_patches.csv`, `d2_summary.csv`,

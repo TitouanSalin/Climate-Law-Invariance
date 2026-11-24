@@ -101,3 +101,52 @@ def test_climax_model_with_fake_checkpoint():
                                                   "climax": {"num_heads": 4, "variable_aggregation": False}},
                            state=state)
     assert columbia.predict(x, p, u).shape == (3, 70)
+
+
+def test_dynamics_modes_coefficients_at():
+    lib = PolynomialLibrary(2, 0, degree=1)
+    for mode in ("shared", "per_climate", "parametric"):
+        dyn = SparseDynamics(lib, 2, mode=mode)
+        c = dyn.coefficients().detach()
+        assert c.shape[0] == (1 if mode == "shared" else 2)
+        at0, at1, at3 = (dyn.coefficients_at(m).detach() for m in (0.0, 1.0, 3.0))
+        if mode == "shared":
+            assert torch.equal(at0, at1) and torch.equal(at0, at3)
+        elif mode == "per_climate":  # exact laws at the training climates, linear interpolation elsewhere
+            assert torch.allclose(at0, c[0]) and torch.allclose(at1, c[1]) and torch.allclose(at3, 3 * c[1] - 2 * c[0])
+        else:  # Xi0 + mu Xi1
+            assert torch.allclose(at0, c[0]) and torch.allclose(at1, c[0] + c[1]) and torch.allclose(at3, c[0] + 3 * c[1])
+    assert SparseDynamics(lib, 2, n_sets=2).mode == "per_climate" and SparseDynamics(lib, 2).mode == "shared"
+
+
+def test_trained_law_skill_recovers_known_parametric_law():
+    import numpy as np
+
+    from climlaw.analysis.extraction import climate_parameters, trained_law_skill
+
+    rng = np.random.default_rng(0)
+    lib = PolynomialLibrary(2, 0, degree=1)
+    dyn = SparseDynamics(lib, 2, mode="parametric")
+    A0, A1 = np.array([[-0.10, 0.05], [-0.05, -0.10]]), np.array([[-0.05, 0.0], [0.0, -0.05]])
+    with torch.no_grad():  # library terms: 1, y0, y1  ->  rows 1: of Xi are the linear map
+        dyn.xi.zero_()
+        dyn.xi[0, 1:] = torch.tensor(A0.T, dtype=torch.float32)
+        dyn.xi[1, 1:] = torch.tensor(A1.T, dtype=torch.float32)
+    mu = climate_parameters({"periods": {"hist": {"F": 10.0}, "warm": {"F": 16.0}, "hot": {"F": 22.0}}},
+                            ["hist", "warm", "hot"], [10.0, 16.0])
+    assert mu == {"hist": 0.0, "warm": 1.0, "hot": 2.0}
+    sindy = {}
+    for period, m in mu.items():  # linear AR(1) latents following the law at mu, observed in 3 patches
+        A = np.eye(2) + A0 + m * A1
+        z = np.zeros((3000, 3, 2))
+        z[0] = rng.standard_normal((3, 2))
+        for t in range(1, len(z)):
+            z[t] = z[t - 1] @ A.T + 0.1 * rng.standard_normal((3, 2))
+        sindy[period] = z.astype(np.float32)
+    # standardise hist so that the hist frame used by the skill is (almost) the identity
+    sd = sindy["hist"].reshape(-1, 2).std(axis=0)
+    sindy = {k: v / sd for k, v in sindy.items()}
+    skill = trained_law_skill(dyn, sindy, list(mu), 2, mu)
+    for period in ("warm", "hot"):  # the law at the right mu beats the historical law
+        assert skill[f"law_skill_{period}"] > skill[f"law_skill_hist_law_{period}"]
+    assert skill["law_skill_hist"] == skill["law_skill_hist_law_hist"]

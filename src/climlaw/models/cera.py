@@ -10,7 +10,8 @@ Total loss (Columbia convention, weights sum to one with the reconstruction term
 * L_dyn   shared sparse latent dynamics on (t, t+1) pairs of both climates (CERA-SINDy).
 
 Variants used in the study: NoAlign, CERA-marginal (original CERA), CERA-SWD, CERA-SWDN,
-CERA-SINDy (shared Xi), CERA-SINDy-per-climate (ablation), and an untrained random encoder.
+CERA-SINDy (shared Xi), CERA-SINDy-per-climate (ablation), CERA-SINDy-parametric
+(Xi0 + mu Xi1), and an untrained random encoder.
 """
 
 from __future__ import annotations
@@ -61,7 +62,10 @@ class CERAModel(nn.Module):
             self.dyn_controls = bool(dc.get("controls", True)) and n_control > 0
             library = PolynomialLibrary(self.dyn_dims, n_control if self.dyn_controls else 0,
                                         degree=int(dc.get("degree", 2)))
-            self.dynamics = SparseDynamics(library, self.dyn_dims, n_sets=1 if dc.get("shared", True) else 2)
+            mode = dc.get("mode") or ("shared" if dc.get("shared", True) else "per_climate")
+            self.dynamics = SparseDynamics(library, self.dyn_dims, mode=mode)
+            # forcing values of the two training climates: mu = (F - F0) / (F1 - F0) for any other climate
+            self.dyn_param_values = [float(v) for v in dc.get("param_values", [0.0, 1.0])]
         self.analysis_slice = mcfg.get("analysis_latent", "aligned")
 
     # ------------------------------------------------------------------ interface
