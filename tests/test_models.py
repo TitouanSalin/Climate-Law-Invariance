@@ -150,3 +150,34 @@ def test_trained_law_skill_recovers_known_parametric_law():
     for period in ("warm", "hot"):  # the law at the right mu beats the historical law
         assert skill[f"law_skill_{period}"] > skill[f"law_skill_hist_law_{period}"]
     assert skill["law_skill_hist"] == skill["law_skill_hist_law_hist"]
+
+
+def test_trained_law_skill_with_controls():
+    """A law with seasonal controls is evaluated with the stored controls (CESM2 case)."""
+    import numpy as np
+
+    from climlaw.analysis.extraction import trained_law_skill
+
+    rng = np.random.default_rng(1)
+    lib = PolynomialLibrary(2, 2, degree=1)  # terms: 1, y0, y1, u0, u1
+    dyn = SparseDynamics(lib, 2, mode="shared")
+    with torch.no_grad():
+        dyn.xi.zero_()
+        dyn.xi[0, 1:3] = torch.tensor([[-0.1, 0.0], [0.0, -0.1]])
+        dyn.xi[0, 3:5] = torch.tensor([[0.3, 0.0], [0.0, 0.3]])
+    T, P = 2000, 3
+    u = np.stack([np.sin(np.arange(T) / 30.0), np.cos(np.arange(T) / 30.0)], axis=1).astype(np.float32)
+    z = np.zeros((T, P, 2))
+    for t in range(1, T):
+        z[t] = z[t - 1] + z[t - 1] @ np.diag([-0.1, -0.1]) + 0.3 * u[t - 1] + 0.05 * rng.standard_normal((P, 2))
+    sd = z.reshape(-1, 2).std(axis=0)
+    mean = z.reshape(-1, 2).mean(axis=0)
+    # express the true law in the standardised frame used by the skill: y = (z - mean) / sd
+    with torch.no_grad():
+        dyn.xi[0, 0] = torch.tensor(-0.1 * mean / sd, dtype=torch.float32)
+        dyn.xi[0, 3:5] = torch.tensor(np.diag(0.3 / sd), dtype=torch.float32)
+    sindy = {"hist": z.astype(np.float32), "hist_u": u}
+    skill = trained_law_skill(dyn, sindy, ["hist"], 2, {"hist": 0.0})
+    assert skill["law_skill_hist"] > 0.5
+    no_u = trained_law_skill(dyn, {"hist": z.astype(np.float32)}, ["hist"], 2, {"hist": 0.0})
+    assert no_u == {}  # without stored controls the law is not evaluated

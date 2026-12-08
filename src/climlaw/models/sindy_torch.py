@@ -39,6 +39,10 @@ class PolynomialLibrary(nn.Module):
         names += ["*".join(state_names[i] for i in mono) for mono in self.monomials]
         names += list(control_names)
         self.names = names
+        # one index matrix per degree, in the order of self.monomials (vectorised forward pass)
+        for deg in range(1, degree + 1):
+            idx = [m for m in self.monomials if len(m) == deg]
+            self.register_buffer(f"_idx{deg}", torch.tensor(idx, dtype=torch.long).reshape(-1, deg), persistent=False)
 
     @property
     def n_terms(self) -> int:
@@ -48,11 +52,10 @@ class PolynomialLibrary(nn.Module):
         cols = []
         if self.include_bias:
             cols.append(torch.ones(y.shape[0], 1, device=y.device, dtype=y.dtype))
-        for mono in self.monomials:
-            term = y[:, mono[0]]
-            for i in mono[1:]:
-                term = term * y[:, i]
-            cols.append(term[:, None])
+        for deg in range(1, self.degree + 1):
+            idx = getattr(self, f"_idx{deg}")
+            if idx.numel():
+                cols.append(y[:, idx].prod(dim=-1))  # (B, n_deg) monomials of this degree
         if self.n_control:
             if u is None or u.shape[1] != self.n_control:
                 raise ValueError(f"Library expects {self.n_control} control inputs")

@@ -112,7 +112,10 @@ def trained_law_skill(dyn, sindy: dict, periods: list[str], dims: int, mu: dict[
     (``SparseDynamics.coefficients_at``).  Skill = 1 - |dz - f(z)|^2 / |dz|^2 (0 = persistence).
     Keys: ``law_skill_<period>`` at the period's own mu, ``law_skill_hist_law_<period>`` with the
     historical law (mu = 0), to see what the climate dependence of the law buys.
+    Controls (e.g. the seasonal cycle on CESM2) are taken from ``sindy["<period>_u"]`` when the law
+    has control inputs.  Sums are accumulated over chunks of time steps to bound memory.
     """
+    n_control = int(getattr(dyn.library, "n_control", 0))
     z_ref = sindy[ref][..., :dims].reshape(-1, dims).astype(np.float64)
     mean, sd = z_ref.mean(axis=0), z_ref.std(axis=0) + 1e-6
     out = {}
@@ -120,13 +123,28 @@ def trained_law_skill(dyn, sindy: dict, periods: list[str], dims: int, mu: dict[
         if period not in mu:
             continue
         y = (sindy[period][..., :dims].astype(np.float64) - mean) / sd  # (T, P, d)
-        y_t = torch.from_numpy(y[:-1].reshape(-1, dims)).float()
-        incr = torch.from_numpy((y[1:] - y[:-1]).reshape(-1, dims)).float()
-        theta = dyn.library(y_t, None)
-        denom = float(incr.pow(2).mean())
-        for key, m in ((f"law_skill_{period}", mu[period]), (f"law_skill_hist_law_{period}", 0.0)):
-            pred = theta @ dyn.coefficients_at(m).cpu()
-            out[key] = 1.0 - float((incr - pred).pow(2).mean()) / denom
+        u_all = sindy.get(f"{period}_u") if n_control else None
+        if n_control and (u_all is None or u_all.shape[-1] != n_control):
+            continue  # controls not stored: the law cannot be evaluated
+        laws = {f"law_skill_{period}": dyn.coefficients_at(mu[period]).cpu(),
+                f"law_skill_hist_law_{period}": dyn.coefficients_at(0.0).cpu()}
+        sse = dict.fromkeys(laws, 0.0)
+        energy = 0.0
+        n_t, n_p = y.shape[0] - 1, y.shape[1]
+        step = max(1, 200_000 // max(n_p, 1))
+        for s in range(0, n_t, step):
+            e = min(n_t, s + step)
+            y_t = torch.from_numpy(y[s:e].reshape(-1, dims)).float()
+            incr = torch.from_numpy((y[s + 1:e + 1] - y[s:e]).reshape(-1, dims)).float()
+            u = None
+            if n_control:  # same control for every patch at a given time
+                u = torch.from_numpy(np.repeat(u_all[s:e], n_p, axis=0).astype(np.float32))
+            theta = dyn.library(y_t, u)
+            energy += float(incr.pow(2).sum())
+            for key, coef in laws.items():
+                sse[key] += float((incr - theta @ coef).pow(2).sum())
+        for key in laws:
+            out[key] = 1.0 - sse[key] / energy
     return out
 
 
@@ -184,7 +202,7 @@ def extract_run(run_dir: str | Path, dcfg: dict, device=None, logger=None, overw
             "has_predictor": has_pred, "best_epoch": ck.get("epoch"),
             "latent_dim": int(next(v for k, v in result["sindy"].items() if k in periods).shape[-1]),
             "dynamics_table": dyn.table() if dyn is not None else None}
-    if dyn is not None and getattr(dyn.library, "n_control", 0) == 0:
+    if dyn is not None:
         dyn = dyn.cpu()
         mu = climate_parameters(cfg["dataset"], periods, getattr(model, "dyn_param_values", [0.0, 1.0]))
         info["dynamics_mode"] = dyn.mode

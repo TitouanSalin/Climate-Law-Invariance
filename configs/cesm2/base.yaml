@@ -8,11 +8,11 @@ dataset:
   log1p: [pr]
   controls: seasonal        # sin/cos of the day of year (used by ClimaX head and CERA-SINDy)
   patch: {kind: tile, p_lat: 10, p_lon: 7}   # 6 x 41 = 246 patches of ~1000 km
-  periods:
-    hist:  {store: historical, years: [1985, 2014]}
-    early: {store: ssp585_early, years: [2015, 2044]}
-    late:  {store: ssp585_late, years: [2071, 2100]}
-    twin:  {store: historical_r1, years: [1985, 2014]}
+  periods:                  # F = tropical (30S-30N) area-weighted mean tas anomaly vs 1985-2014, in K
+    hist:  {store: historical, years: [1985, 2014], F: 0.0}
+    early: {store: ssp585_early, years: [2015, 2044], F: 0.92}
+    late:  {store: ssp585_late, years: [2071, 2100], F: 4.07}
+    twin:  {store: historical_r1, years: [1985, 2014], F: 0.0}
   splits:                   # contiguous year blocks (no day-level leakage)
     hist:  {train: [1985, 2006], val: [2007, 2009], test: [2010, 2014]}
     early: {train: [2015, 2040], val: [2041, 2044]}

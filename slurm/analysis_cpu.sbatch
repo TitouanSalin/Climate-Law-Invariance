@@ -4,8 +4,8 @@
 #SBATCH --job-name=climlaw-analysis
 #SBATCH --partition=cpunodes
 #SBATCH --cpus-per-task=16
-#SBATCH --mem=32G
-#SBATCH --time=12:00:00
+#SBATCH --mem=48G
+#SBATCH --time=24:00:00
 #SBATCH --output=logs/%x-%j.out
 source slurm/env.sh
 CONFIG="$1"; TAG="${2:?usage: sbatch slurm/analysis_cpu.sbatch <diagnostics config> <tag>}"; shift 2
