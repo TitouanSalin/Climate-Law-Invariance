@@ -1,7 +1,7 @@
 inherit: [../common.yaml]
 experiment: cesm2
 dataset_config: ../cesm2/base.yaml          # used for the raw / physics baselines
-models: [noalign, marginal, swd, swdn, sindy, sindy_param, climax, random_encoder]
+models: [noalign, marginal, swd, swdn, sindy, sindy_per_climate, sindy_param, climax, random_encoder]
 seeds: [0, 1, 2]
 baselines: [raw, physics]
 periods: [hist, early, late, twin]

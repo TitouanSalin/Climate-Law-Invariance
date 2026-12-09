@@ -19,7 +19,7 @@ while [[ $# -gt 0 ]]; do
 done
 SEEDS=(0 1 2)
 if [[ "$EXPERIMENT" == "cesm2" ]]; then
-  MODELS=(noalign marginal swd swdn sindy sindy_param climax random_encoder)
+  MODELS=(noalign marginal swd swdn sindy sindy_per_climate sindy_param climax random_encoder)
   SCRIPT=slurm/train.sbatch
 elif [[ "$EXPERIMENT" == "l96_two" ]]; then
   MODELS=(noalign marginal swd swdn sindy sindy_per_climate sindy_param random_encoder)
