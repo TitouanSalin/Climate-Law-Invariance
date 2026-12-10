@@ -1,0 +1,21 @@
+# Inputs for the regional-window protocol: the 13 input fields (no pr: the target stays on the native
+# grid, read from the +-30 deg native stores) on a +-45 deg band, regridded while streaming to the
+# 1.40625-degree grid of the ClimaX checkpoint (cell centres -89.296875 + 1.40625 k, lon 1.40625 k).
+# Stored under the CESM2 root of the window protocol (/w/158/... via CLIMLAW_ROOT).
+inherit: [cesm2_cloud.yaml]
+extraction:
+  catalog_cache: /w/20262/tsalin/climlaw/data/catalog/pangeo_cesm2.csv
+  out_dir: ${CLIMLAW_ROOT}/data/cesm2_r1p4_b45
+  lat_band: 45.0
+  regrid: {res: 1.40625}
+  n_workers: 6
+  variables:
+    - {name: tas, source: tas, units: K, store_offset: 273.15}
+    - {name: huss, source: huss, scale: 1000.0, units: g kg-1}
+    - {name: psl, source: psl, scale: 0.01, units: hPa, store_offset: 1000.0}
+    - {name: rsds, source: rsds, units: W m-2}
+    - {name: sfcWind, source: sfcWind, units: m s-1}
+    - {name: hus, source: hus, levels_pa: [85000, 50000], scale: 1000.0, units: g kg-1}
+    - {name: ua, source: ua, levels_pa: [85000, 50000], units: m s-1}
+    - {name: va, source: va, levels_pa: [85000, 50000], units: m s-1}
+    - {name: zg, source: zg, levels_pa: [85000, 50000], units: m, store_offset: [1500.0, 5800.0]}

@@ -56,3 +56,44 @@ def test_extract_store_scales_offsets_and_resumes(tmp_path):
     before = (out / "pr.npy").stat().st_mtime_ns
     extract_store(store, specs, tmp_path, catalog, lat_band=30.0, block_days=200, n_workers=2, opener=opener)
     assert (out / "pr.npy").stat().st_mtime_ns == before  # nothing re-done, nothing rewritten
+
+
+def test_linear_weights_and_nan_aware_regrid():
+    from climlaw.data.extract import linear_weights, regrid_bilinear, regular_grid
+
+    lat, lon = regular_grid(1.40625, 45.0)
+    assert len(lat) == 64 and len(lon) == 256 and np.isclose(lat[0], -44.296875) and np.isclose(lon[-1], 358.59375)
+    src_lat, src_lon = np.linspace(-47.5, 47.5, 96), np.arange(0, 360, 1.25)
+    w_lat, w_lon = linear_weights(src_lat, lat), linear_weights(src_lon, lon, period=360.0)
+    assert np.allclose(w_lat.sum(1), 1) and np.allclose(w_lon.sum(1), 1)
+    # a field linear in lat and periodic in lon is reproduced exactly
+    f = (src_lat[:, None] * 2.0 + np.cos(np.deg2rad(src_lon))[None, :] * 0.0)[None]
+    out = regrid_bilinear(f, w_lat, w_lon)
+    assert np.allclose(out[0], lat[:, None] * 2.0)
+    # wrap-around: lon 359.5 interpolates between 358.75 and 0
+    w_wrap = linear_weights(src_lon, np.array([359.5]), period=360.0)
+    assert np.isclose(w_wrap[0, -1], 0.4) and np.isclose(w_wrap[0, 0], 0.6)
+    # missing values do not spread
+    g = np.ones((1, 96, 288)); g[0, 40, 100] = np.nan
+    out = regrid_bilinear(g, w_lat, w_lon)
+    assert np.isfinite(out).all() and np.allclose(out, 1.0)
+    try:
+        linear_weights(np.linspace(-30, 30, 10), lat)
+        raise AssertionError("expected an error for a too narrow source band")
+    except ValueError:
+        pass
+
+
+def test_extract_store_regrids(tmp_path):
+    datasets = {"zs_tas": fake_dataset("tas")}
+    catalog = pd.DataFrame([{"experiment_id": "historical", "member_id": "r4i1p1f1", "table_id": "day",
+                             "variable_id": "tas", "grid_label": "gn", "zstore": "zs_tas", "version": 1}])
+    opener = lambda zs, protocol="auto": datasets[zs]  # noqa: E731
+    specs = [VarSpec.from_dict({"name": "tas", "source": "tas", "scale": 1e5})]
+    store = StoreSpec("historical", "historical", "r4i1p1f1", (2000, 2001))
+    out = extract_store(store, specs, tmp_path, catalog, lat_band=20.0, block_days=400, n_workers=1, opener=opener,
+                        regrid={"res": 5.0})
+    bs = BandStore(out)
+    assert bs.shape[1:] == (8, 72) and np.isclose(bs.lat[0], -17.5) and bs.meta["regrid"]["res"] == 5.0
+    v = bs.read("tas", np.arange(3))
+    assert np.isfinite(v).all() and 1.0 < float(v.mean()) < 5.0

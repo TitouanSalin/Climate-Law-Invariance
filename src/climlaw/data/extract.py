@@ -168,6 +168,50 @@ def band_slice(lat: np.ndarray, lat_band: float) -> slice:
     return slice(int(idx[0]), int(idx[-1]) + 1)
 
 
+def linear_weights(src: np.ndarray, dst: np.ndarray, period: float | None = None) -> np.ndarray:
+    """Dense (len(dst), len(src)) linear-interpolation matrix on a 1-D grid (optionally periodic).
+
+    ``src`` must be sorted ascending.  Non-periodic targets outside ``src`` raise.
+    """
+    src, dst = np.asarray(src, dtype=np.float64), np.asarray(dst, dtype=np.float64)
+    W = np.zeros((len(dst), len(src)))
+    if period is not None:
+        ext = np.concatenate([src, [src[0] + period]])
+        for i, x in enumerate(np.mod(dst - src[0], period) + src[0]):
+            j = min(int(np.searchsorted(ext, x, side="right")) - 1, len(src) - 1)
+            t = (x - ext[j]) / (ext[j + 1] - ext[j])
+            W[i, j] += 1.0 - t
+            W[i, (j + 1) % len(src)] += t
+        return W
+    if dst.min() < src[0] - 1e-9 or dst.max() > src[-1] + 1e-9:
+        raise ValueError("Target grid extends beyond the source grid; widen the source band")
+    for i, x in enumerate(dst):
+        j = min(max(int(np.searchsorted(src, x, side="right")) - 1, 0), len(src) - 2)
+        t = (x - src[j]) / (src[j + 1] - src[j])
+        W[i, j], W[i, j + 1] = 1.0 - t, t
+    return W
+
+
+def regrid_bilinear(values: np.ndarray, w_lat: np.ndarray, w_lon: np.ndarray, min_weight: float = 0.25) -> np.ndarray:
+    """Separable bilinear regridding of (T, H, W) fields; missing values are skipped (weights renormalised)."""
+    valid = np.isfinite(values)
+    num = np.einsum("ah,thw,bw->tab", w_lat, np.where(valid, values, 0.0), w_lon, optimize=True)
+    den = np.einsum("ah,thw,bw->tab", w_lat, valid.astype(np.float64), w_lon, optimize=True)
+    out = np.full(num.shape, np.nan)
+    ok = den >= min_weight
+    out[ok] = num[ok] / den[ok]
+    return out
+
+
+def regular_grid(res: float, lat_band: float) -> tuple[np.ndarray, np.ndarray]:
+    """Cell centres of the global ``res``-degree grid (ClimaX / WeatherBench convention) within the band."""
+    n_lat = int(round(180.0 / res))
+    lat = -90.0 + res / 2.0 + res * np.arange(n_lat)
+    lat = lat[np.abs(lat) <= lat_band + 1e-9]
+    lon = res * np.arange(int(round(360.0 / res)))
+    return lat, lon
+
+
 def level_indices(plev: np.ndarray, levels_pa: list[float]) -> list[int]:
     plev = np.asarray(plev, dtype=float)
     factor = 100.0 if np.nanmax(plev) < 2000 else 1.0  # hPa coordinates -> Pa
@@ -247,8 +291,13 @@ def build_plan(store: StoreSpec, variables: list[VarSpec], catalog, lat_band: fl
 def extract_store(store: StoreSpec, variables: list[VarSpec], out_root: str | Path, catalog,
                   lat_band: float = 30.0, block_days: int = NOLEAP_DAYS, n_workers: int = 4,
                   grid_label: str = "gn", protocol: str = "auto", opener: Callable = open_zstore,
-                  logger=None) -> Path:
-    """Extract one band store (resumable).  Returns the store directory."""
+                  logger=None, regrid: dict | None = None) -> Path:
+    """Extract one band store (resumable).  Returns the store directory.
+
+    ``regrid = {"res": 1.40625}`` interpolates (bilinearly, skipping missing values) every field onto
+    the cell centres of the global ``res``-degree grid within ``lat_band`` while streaming; only the
+    regridded fields are written.
+    """
     logger = logger or get_logger()
     out_dir = ensure_dir(Path(out_root) / store.name)
     wanted = [v for v in variables if store.variables is None or v.name in store.variables]
@@ -263,9 +312,19 @@ def extract_store(store: StoreSpec, variables: list[VarSpec], out_root: str | Pa
     calendar = first["time"].attrs.get("calendar") or first["time"].encoding.get("calendar")
     _, ref = select_days(first["time"].values, store.years, calendar)
     n_days = len(ref["year"])
-    lat_sl = band_slice(first["lat"].values, lat_band)
-    lat = np.asarray(first["lat"].values[lat_sl], dtype=np.float64)
-    lon = np.asarray(first["lon"].values, dtype=np.float64)
+    w_lat = w_lon = None
+    if regrid:
+        res = float(regrid["res"])
+        lat_sl = band_slice(first["lat"].values, lat_band + 2.0 * res)  # source margin for the interpolation
+        src_lat = np.asarray(first["lat"].values[lat_sl], dtype=np.float64)
+        src_lon = np.asarray(first["lon"].values, dtype=np.float64)
+        lat, lon = regular_grid(res, lat_band)
+        w_lat = linear_weights(src_lat, lat)
+        w_lon = linear_weights(src_lon, lon, period=360.0)
+    else:
+        lat_sl = band_slice(first["lat"].values, lat_band)
+        lat = np.asarray(first["lat"].values[lat_sl], dtype=np.float64)
+        lon = np.asarray(first["lon"].values, dtype=np.float64)
 
     coords_path = out_dir / "coords.npz"
     if coords_path.exists():
@@ -281,6 +340,7 @@ def extract_store(store: StoreSpec, variables: list[VarSpec], out_root: str | Pa
         "kind": "cesm2_band_store",
         "store": store.__dict__ | {"years": list(store.years)},
         "lat_band": lat_band,
+        "regrid": dict(regrid) if regrid else None,
         "shape": [n_days, len(lat), len(lon)],
         "calendar": "noleap",
     })
@@ -341,6 +401,8 @@ def extract_store(store: StoreSpec, variables: list[VarSpec], out_root: str | Pa
         else:
             sub = da.isel(time=_as_index(pos), lat=lat_sl).transpose("time", "lat", "lon")
             stacks = [np.asarray(sub.values, dtype=np.float64)]
+        if w_lat is not None:
+            stacks = [regrid_bilinear(v, w_lat, w_lon) for v in stacks]
         for out_name, off, vals in zip(spec.output_names(), spec.offsets(), stacks):
             vals = vals * spec.scale - off
             cast = vals.astype(np.dtype(spec.dtype))
@@ -408,6 +470,9 @@ def run_from_config(cfg: dict, store_names: list[str] | None = None, dry_run: bo
         if dry_run:
             plan = build_plan(store, variables, catalog, float(ex["lat_band"]), ex.get("source_id", "CESM2"),
                               ex.get("grid_label", "gn"), ex.get("protocol", "auto"))
+            if ex.get("regrid"):  # size of the regridded output, not of the native band
+                plan.lat, plan.lon = regular_grid(float(ex["regrid"]["res"]), float(ex["lat_band"]))
+                plan.estimated_bytes = estimate_bytes(plan.n_days, len(plan.lat), len(plan.lon), plan.variables)
             total += plan.estimated_bytes
             logger.info("[dry-run] %-16s %s %s %s-%s: %d days, %d variables, ~%s on disk",
                         store.name, store.experiment_id, store.member_id, *store.years, plan.n_days,
@@ -417,7 +482,8 @@ def run_from_config(cfg: dict, store_names: list[str] | None = None, dry_run: bo
             results.append(extract_store(store, variables, ex["out_dir"], catalog, float(ex["lat_band"]),
                                          int(ex.get("block_days", NOLEAP_DAYS)),
                                          int(n_workers or ex.get("n_workers", 4)),
-                                         ex.get("grid_label", "gn"), ex.get("protocol", "auto"), logger=logger))
+                                         ex.get("grid_label", "gn"), ex.get("protocol", "auto"), logger=logger,
+                                         regrid=ex.get("regrid")))
     if dry_run:
         logger.info("[dry-run] total estimated size: %s (nothing was downloaded or written)", format_bytes(total))
     return results
