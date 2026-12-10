@@ -39,7 +39,7 @@ def list_entries(dcfg: dict) -> list[dict]:
     return entries
 
 
-def diagnose(entry: dict, dcfg: dict, logger) -> tuple[dict | None, list[dict], dict | None, dict]:
+def diagnose(entry: dict, dcfg: dict, logger, noise: dict | None = None) -> tuple[dict | None, list[dict], dict | None, dict]:
     adir = Path(entry["analysis"])
     sindy = _load(adir / "latents_sindy.npz")
     periods = [p for p in dcfg["periods"] if p in sindy]
@@ -73,8 +73,9 @@ def diagnose(entry: dict, dcfg: dict, logger) -> tuple[dict | None, list[dict], 
             dT = None
             if f"scaling_{ood}" in d3 and f"scaling_{ref_p}" in d3:
                 dT = d3[f"scaling_{ood}"] - d3[f"scaling_{ref_p}"]
-            metrics = d3_metrics(ref, acc, tuple(d3cfg.get("quantiles", (0.5, 0.9, 0.99, 0.999))), dT,
-                                 float(d3cfg.get("patch_quantile", 0.99)), d3cfg.get("min_wet"))
+            metrics = d3_metrics(ref, acc, tuple(float(q) for q in d3cfg.get("quantiles", (0.5, 0.9, 0.99, 0.999))), dT,
+                                 float(d3cfg.get("patch_quantile", 0.99)), d3cfg.get("min_wet"),
+                                 noise, float(d3cfg.get("noise_factor", 2.0)))
             suffix = "" if ood == d3cfg.get("ood_periods", ["late"])[0] else f"__{ood}"
             d3_row.update({f"{k}{suffix}": v for k, v in metrics.items()})
     pareto = np.stack([c["pareto"] for c in coefs.values()])
@@ -95,6 +96,17 @@ def run_all(dcfg: dict, tag: str, overwrite: bool = False, logger=None) -> Path:
         raise FileExistsError(f"{out} already holds results; use another --tag or --overwrite")
     ensure_dir(out / "coefficients")
     d1_rows, d2_rows, d3_rows, missing = [], [], [], []
+    noise = None
+    d3cfg = dcfg.get("d3", {})
+    if d3cfg.get("twin_noise"):  # internal-variability scale of the true quantile changes (from the data)
+        from ..config import load_config
+        from .d3_signal import twin_quantile_noise
+
+        ds_cfg = load_config(Path(dcfg["_config_path"]).parent / dcfg["dataset_config"])["dataset"]
+        qs = [float(q) for q in d3cfg.get("quantiles", (0.5, 0.9, 0.99, 0.999))]
+        noise = twin_quantile_noise(ds_cfg, qs, tuple(d3cfg["twin_noise"]["years"]))
+        logger.info("Twin noise of the true quantiles: %s", {k: round(v, 3) for k, v in noise.items()})
+        save_json({"twin_noise": {str(k): v for k, v in noise.items()}}, out / "twin_noise.json", overwrite=True)
     for entry in list_entries(dcfg):
         if not analysis_complete(entry["analysis"]):
             missing.append(f"{entry['name']}/seed{entry['seed']}")
@@ -102,7 +114,7 @@ def run_all(dcfg: dict, tag: str, overwrite: bool = False, logger=None) -> Path:
                            entry["name"], entry["seed"])
             continue
         logger.info("Diagnosing %s seed %d", entry["name"], entry["seed"])
-        d1_row, rows, d3_row, coefs = diagnose(entry, dcfg, logger)
+        d1_row, rows, d3_row, coefs = diagnose(entry, dcfg, logger, noise)
         d1_rows.append(d1_row)
         d2_rows.extend(rows)
         if d3_row is not None:

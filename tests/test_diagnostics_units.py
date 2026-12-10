@@ -45,3 +45,29 @@ def test_signal_ratio_preserved_vs_erased():
     assert abs(m2["signal_ratio_q99"]) < 0.05 and m2["w1_ratio"] < 0.05
     roundtrip = SignalAccumulator.from_dict(erased[1].to_dict("late"), "late")
     assert np.array_equal(roundtrip.count_pred, erased[1].count_pred)
+
+
+def test_d2_variants_on_shifted_climates():
+    """Same linear law, warm climate shifted far away: the plain transfer extrapolates, the anomaly law
+    transfers, and the support fraction drops."""
+    import numpy as np
+
+    from climlaw.analysis.d2_laws import patch_law_metrics
+
+    rng = np.random.default_rng(0)
+
+    def ar(n, shift, seed):
+        r = np.random.default_rng(seed)
+        y = np.zeros((n, 2))
+        for t in range(1, n):
+            y[t] = 0.8 * (y[t - 1] - shift) + shift + 0.3 * r.standard_normal(2)
+        return y
+
+    Y = {"hist": ar(3000, 0.0, 1), "twin": ar(3000, 0.0, 2), "late": ar(3000, 3.0, 3)}
+    U = {k: None for k in Y}
+    cfg = {"degree": 2, "fit_frac": 0.8, "thresholds": [0.01, 0.05], "n_boot": 2, "block": 30,
+           "support": True, "anomaly": True, "jacobian_states": 50}
+    row, _ = patch_law_metrics(Y, U, cfg, seed=0)
+    assert 0.0 <= row["support_frac_late"] < 0.5 and row["support_frac_twin"] > 0.8
+    assert row["anom_transfer_ratio_late"] > 0.9
+    assert np.isfinite(row["jac_dist_twin"])

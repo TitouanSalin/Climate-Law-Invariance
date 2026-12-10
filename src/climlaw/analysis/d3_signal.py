@@ -111,7 +111,10 @@ def w1_from_counts(c1: np.ndarray, c2: np.ndarray, edges: np.ndarray) -> float:
 
 
 def d3_metrics(ref: SignalAccumulator, ood: SignalAccumulator, qs=(0.5, 0.9, 0.99, 0.999),
-               dT_patch: np.ndarray | None = None, patch_q: float = 0.99, min_wet: float | None = None) -> dict:
+               dT_patch: np.ndarray | None = None, patch_q: float = 0.99, min_wet: float | None = None,
+               noise: dict | None = None, noise_factor: float = 2.0) -> dict:
+    """``noise[q]``: internal-variability scale of the quantile change (|q_twin - q_hist| over the
+    reference years); the signal ratio is flagged informative when |true change| > noise_factor * noise."""
     out = {}
     for name, acc in (("ref", ref), ("ood", ood)):
         for k, v in acc.skill().items():
@@ -127,6 +130,10 @@ def d3_metrics(ref: SignalAccumulator, ood: SignalAccumulator, qs=(0.5, 0.9, 0.9
         out[f"{tag}_pred_ref"], out[f"{tag}_pred_ood"] = q_p_ref[i], q_p_ood[i]
         out[f"delta_{tag}_true"], out[f"delta_{tag}_pred"] = d_true, d_pred
         out[f"signal_ratio_{tag}"] = d_pred / d_true if abs(d_true) > 1e-9 else np.nan
+        out[f"abs_err_change_{tag}"] = d_pred - d_true  # mm/day, defined even when the true change is ~0
+        if noise is not None and q in noise:
+            out[f"noise_{tag}"] = float(noise[q])
+            out[f"informative_{tag}"] = bool(abs(d_true) > noise_factor * float(noise[q]))
     w_true = w1_from_counts(ref.count_true, ood.count_true, ref.edges)
     w_pred = w1_from_counts(ref.count_pred, ood.count_pred, ref.edges)
     out["w1_true"], out["w1_pred"] = w_true, w_pred
@@ -168,3 +175,28 @@ def default_edges(transform: str, stats: tuple[float, float] | None = None, n_bi
         return np.linspace(0.0, np.log1p(max_value), n_bins + 1)
     mean, std = stats if stats is not None else (0.0, 1.0)
     return np.linspace(mean - n_sigma * std, mean + n_sigma * std, n_bins + 1)
+
+
+def twin_quantile_noise(ds_cfg: dict, qs, years: tuple[int, int], ref: str = "hist", twin: str = "twin") -> dict:
+    """|q_twin - q_ref| of the true target over the same ``years`` on the patch domain (internal variability)."""
+    from pathlib import Path
+
+    from ..data.patches import tile_patches
+    from ..data.store import BandStore
+
+    root = Path(ds_cfg["store_dir"])
+    vals = {}
+    mask = None
+    for period in (ref, twin):
+        store = BandStore(root / ds_cfg["periods"][period]["store"])
+        if mask is None:
+            pc = ds_cfg["patch"]
+            _, H, W = store.shape
+            grid = tile_patches(H, W, int(pc["p_lat"]), int(pc["p_lon"]), store.lat, store.lon)
+            mask = np.zeros((H, W), bool)
+            for p in range(grid.n_patches):
+                mask[np.ix_(grid.rows[p], grid.cols[p])] = True
+        t = store.years_index(int(years[0]), int(years[1]))
+        x = store.read(ds_cfg["target"], t)[:, mask]
+        vals[period] = np.quantile(x[np.isfinite(x)], np.asarray(qs, dtype=float))
+    return {float(q): float(abs(a - b)) for q, a, b in zip(qs, vals[twin], vals[ref])}

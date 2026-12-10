@@ -1,0 +1,13 @@
+# Step A: new D2 variants and extended D3, recomputed on the existing v2 latents (patch protocol).
+#   (a) transfer on the common support, (b) laws of the anomalies, (c) Jacobians at shared states;
+#   D3: tail quantiles, absolute error on the change, ratios flagged against the twin noise.
+inherit: [cesm2.yaml]
+d2:
+  support: true
+  support_quantile: 0.95
+  anomaly: true
+  jacobian_states: 200
+d3:
+  quantiles: [0.5, 0.9, 0.95, 0.99, 0.995, 0.999]
+  twin_noise: {years: [2010, 2014]}   # same years as the historical reference (test split)
+  noise_factor: 2.0

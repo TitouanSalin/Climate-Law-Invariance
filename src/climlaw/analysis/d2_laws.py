@@ -20,7 +20,15 @@ For one representation (latent series of the selected patches in every period):
    * ``spec_logratio_c`` mean |log(tau_c / tau_hist)| of e-folding times of both laws linearised at
                          the *same* state (mean state of climate c): law change at fixed state,
    * ``n_active_*``      number of active terms;
-4. optional dense ablation: an MLP map fitted on hist, evaluated on climate c.
+4. optional dense ablation: an MLP map fitted on hist, evaluated on climate c;
+5. optional variants for large climate shifts (CESM2), where a polynomial law fitted on historical
+   states extrapolates badly in the warm climate:
+   (a) ``support``: transfer measured only on warm states inside the historical support
+       (``transfer_ratio_supp_c``, ``support_frac_c``);
+   (b) ``anomaly``: laws of the anomalies, every climate centred on its own mean
+       (``anom_transfer_ratio_c``, ``anom_coef_dist_norm_c``);
+   (c) ``jacobian_states``: Jacobians of both laws at the same states, relative to the twin
+       (``jac_dist_norm_c``).
 """
 
 from __future__ import annotations
@@ -79,6 +87,49 @@ def _dense_transfer(Yh, Uh, Yc, Uc, fit_frac: float, seed: int = 0) -> tuple[flo
     mh = MLPRegressor(**kw).fit(Xh, dh)
     mc = MLPRegressor(**kw).fit(Xc_fit, dc_fit)
     return sindy.r2_score_multi(dc, mh.predict(Xc)), sindy.r2_score_multi(dc, mc.predict(Xc))
+
+
+def _support_mask(ref_states: np.ndarray, ref_check: np.ndarray, states: np.ndarray, q: float):
+    """States within the support of ``ref_states``: nearest-neighbour distance <= the q-quantile of the
+    distances of held-out reference states ``ref_check`` to ``ref_states``."""
+    from scipy.spatial import cKDTree
+
+    tree = cKDTree(ref_states)
+    thr = float(np.quantile(tree.query(ref_check)[0], q))
+    return tree.query(states)[0] <= thr
+
+
+def _law_jacobian(fit: sindy.SINDyFit, y: np.ndarray, u: np.ndarray | None) -> np.ndarray:
+    """Jacobian of the law part f (J of y + f(y) minus the identity)."""
+    return sindy.jacobian(fit, y, u) - np.eye(len(y))
+
+
+def _core_transfer(Yd: dict[str, np.ndarray], U: dict, thresholds, degree: int, fit_frac: float, tol: float,
+                   prefix: str) -> dict:
+    """Threshold selection on hist, one law per period, transfer ratio and coefficient distance
+    (normalised by the twin) — the light version used for the anomaly laws."""
+    def parts(period):
+        f, h = _split(len(Yd[period]), fit_frac)
+        u = U.get(period)
+        return Yd[period][f], (None if u is None else u[f]), Yd[period][h], (None if u is None else u[h])
+
+    yf, uf, yh, uh = parts("hist")
+    thr, _ = sindy.select_threshold(yf, uf, yh, uh, thresholds, degree, tol)
+    fits = {p: sindy.fit_sindy(parts(p)[0], parts(p)[1], thr, degree) for p in Yd}
+    hist = fits["hist"]
+    row = {f"{prefix}r2_id": sindy.evaluate_r2(hist, yh, uh)}
+    null = sindy.coefficient_distance(fits[NULL_PERIOD].xi, hist.xi) if NULL_PERIOD in fits else float("nan")
+    for period in Yd:
+        if period == "hist":
+            continue
+        _, _, y_h, u_h = parts(period)
+        r2_t, r2_o = sindy.evaluate_r2(hist, y_h, u_h), sindy.evaluate_r2(fits[period], y_h, u_h)
+        row[f"{prefix}r2_transfer_{period}"], row[f"{prefix}r2_own_{period}"] = r2_t, r2_o
+        row[f"{prefix}transfer_ratio_{period}"] = r2_t / r2_o if r2_o > 0.02 else float("nan")
+        if period != NULL_PERIOD:
+            d = sindy.coefficient_distance(fits[period].xi, hist.xi)
+            row[f"{prefix}coef_dist_norm_{period}"] = d / null if np.isfinite(null) and null > 0 else float("nan")
+    return row
 
 
 def patch_law_metrics(Y: dict[str, np.ndarray], U: dict[str, np.ndarray | None], cfg: dict,
@@ -148,6 +199,66 @@ def patch_law_metrics(Y: dict[str, np.ndarray], U: dict[str, np.ndarray | None],
             row[f"dense_r2_transfer_{period}"] = d_t
             row[f"dense_r2_own_{period}"] = d_o
             row[f"dense_transfer_ratio_{period}"] = d_t / d_o if d_o > 0.02 else float("nan")
+
+    # (a) transfer restricted to the common support (separates a change of law from extrapolation)
+    if cfg.get("support", False):
+        q = float(cfg.get("support_quantile", 0.95))
+        min_n = int(cfg.get("support_min", 50))
+        ref_states, ref_check = sindy.increments(Yh_f)[0], sindy.increments(Yh_h)[0]
+        for period in Y:
+            if period == "hist":
+                continue
+            _, _, y_h, u_h = parts(period)
+            Yt, Ut, dY = sindy.increments(y_h, u_h)
+            m = _support_mask(ref_states, ref_check, Yt, q)
+            row[f"support_frac_{period}"] = float(m.mean())
+            if m.sum() >= min_n:
+                Um = None if Ut is None else Ut[m]
+                r2_t = sindy.r2_score_multi(dY[m], hist.predict(Yt[m], Um))
+                r2_o = sindy.r2_score_multi(dY[m], fits[period].predict(Yt[m], Um))
+                row[f"r2_transfer_supp_{period}"], row[f"r2_own_supp_{period}"] = r2_t, r2_o
+                row[f"transfer_ratio_supp_{period}"] = r2_t / r2_o if r2_o > 0.02 else float("nan")
+
+    # (b) laws of the anomalies: every climate centred on its own (fit-part) mean
+    if cfg.get("anomaly", False):
+        Ya = {}
+        for period in Y:
+            f, _ = _split(len(Y[period]), fit_frac)
+            Ya[period] = Y[period] - Y[period][f].mean(axis=0)
+        row |= _core_transfer(Ya, U, thresholds, degree, fit_frac, tol, prefix="anom_")
+
+    # (c) Jacobians of both laws at the same states (hist held-out states inside the climate's support),
+    # relative to the twin: 1 = law difference indistinguishable from internal variability
+    n_jac = int(cfg.get("jacobian_states", 0))
+    if n_jac > 0:
+        rng = np.random.default_rng(seed)
+        q = float(cfg.get("support_quantile", 0.95))
+        hist_states, hist_u, _ = sindy.increments(Yh_h, Uh_h)
+        jac_dist = {}
+        for period in Y:
+            if period == "hist":
+                continue
+            y_f, _, y_h, _ = parts(period)
+            m = _support_mask(sindy.increments(y_f)[0], sindy.increments(y_h)[0], hist_states, q)
+            idx = np.nonzero(m)[0]
+            if len(idx) < 20:
+                jac_dist[period] = float("nan")
+                continue
+            idx = rng.choice(idx, min(n_jac, len(idx)), replace=False)
+            d = []
+            for i in idx:
+                u0 = None if hist_u is None else hist_u[i]
+                Jh = _law_jacobian(hist, hist_states[i], u0)
+                Jc = _law_jacobian(fits[period], hist_states[i], u0)
+                nh = np.linalg.norm(Jh)
+                if nh > 1e-9:
+                    d.append(np.linalg.norm(Jc - Jh) / nh)
+            jac_dist[period] = float(np.median(d)) if d else float("nan")
+        null = jac_dist.get(NULL_PERIOD, float("nan"))
+        for period, v in jac_dist.items():
+            row[f"jac_dist_{period}"] = v
+            if period != NULL_PERIOD:
+                row[f"jac_dist_norm_{period}"] = v / null if np.isfinite(null) and null > 0 else float("nan")
 
     coefs = {f"xi_{p}": f.xi for p, f in fits.items()} | {f"incl_{p}": v for p, v in incl.items()}
     coefs["names"] = np.array(hist.names)
