@@ -1,0 +1,2 @@
+# Window protocol: sindy_param, same hyper-parameters as configs/cesm2/sindy_param.yaml
+inherit: [../cesm2/sindy_param.yaml, _window.yaml]

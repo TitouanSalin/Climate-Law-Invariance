@@ -23,7 +23,8 @@ def _ar1(rng, shape, phi):
 
 
 def write_synthetic_cesm2_store(path: Path, years: tuple[int, int], warming: float = 0.0, seed: int = 0,
-                                n_lat: int = 20, n_lon: int = 21) -> Path:
+                                n_lat: int = 20, n_lon: int = 21, lat: np.ndarray | None = None,
+                                lon: np.ndarray | None = None) -> Path:
     path.mkdir(parents=True, exist_ok=False)
     n_years = years[1] - years[0] + 1
     n_days = 365 * n_years
@@ -32,8 +33,9 @@ def write_synthetic_cesm2_store(path: Path, years: tuple[int, int], warming: flo
     year = np.repeat(np.arange(years[0], years[1] + 1), 365).astype(np.int32)
     month = np.minimum((doy - 1) // 31 + 1, 12).astype(np.int16)
     day = ((doy - 1) % 31 + 1).astype(np.int16)
-    lat = np.linspace(-29.7, 29.7, n_lat)
-    lon = np.arange(n_lon) * 1.25
+    lat = np.linspace(-29.7, 29.7, n_lat) if lat is None else np.asarray(lat, dtype=np.float64)
+    lon = np.arange(n_lon) * 1.25 if lon is None else np.asarray(lon, dtype=np.float64)
+    n_lat, n_lon = len(lat), len(lon)
     season = np.sin(2 * np.pi * (doy - 1) / 365.0)[:, None, None]
     f = [_ar1(rng, (n_days, n_lat, n_lon), phi) for phi in (0.9, 0.8, 0.7, 0.6, 0.5, 0.8)]
     tas = 299.0 + warming + 1.5 * season + 0.8 * f[0]
@@ -64,6 +66,24 @@ def build_synthetic_cesm2(root: Path) -> Path:
     write_synthetic_cesm2_store(store_dir / "ssp585_late", (2071, 2072), 4.0, seed=3)
     write_synthetic_cesm2_store(store_dir / "historical_r1", (2000, 2003), 0.0, seed=4)
     return store_dir
+
+
+def build_synthetic_cesm2_window(root: Path) -> tuple[Path, Path]:
+    """Native-grid target stores plus input stores on a coarser regular +-44 deg grid (window protocol)."""
+    store_dir = build_synthetic_cesm2(root)
+    in_dir = root / "data" / "cesm2_inputs"
+    lat, lon = np.linspace(-44.0, 44.0, 23), np.arange(0.0, 360.0, 5.0)
+    for i, (name, years, warm) in enumerate([("historical", (2000, 2003), 0.0), ("ssp585_early", (2015, 2016), 1.0),
+                                             ("ssp585_late", (2071, 2072), 4.0), ("historical_r1", (2000, 2003), 0.0)]):
+        write_synthetic_cesm2_store(in_dir / name, years, warm, seed=10 + i, lat=lat, lon=lon)
+    return store_dir, in_dir
+
+
+def cesm2_window_dataset_cfg(store_dir: Path, in_dir: Path, window: int = 6) -> dict:
+    cfg = cesm2_dataset_cfg(store_dir)
+    cfg.update({"kind": "cesm2_window", "input_store_dir": str(in_dir), "target_cap": 50.0})
+    cfg["patch"] = {"kind": "tile", "p_lat": 10, "p_lon": 7, "window": window}
+    return cfg
 
 
 def cesm2_dataset_cfg(store_dir: Path) -> dict:

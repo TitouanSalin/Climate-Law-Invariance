@@ -1,0 +1,9 @@
+# Diagnostics of the regional-window protocol (grid v3): new D2 variants and extended D3 as in cesm2_v2b,
+# raw / physics baselines computed on the same window and compressed by a PCA (64 components, hist).
+inherit: [cesm2_v2b.yaml]
+experiment: cesm2w
+dataset_config: ../cesm2w/noalign.yaml
+models: [noalign, marginal, swd, swdn, sindy, sindy_per_climate, sindy_param, climax, mlp, random_encoder]
+baselines: [raw, physics]
+baseline_pca: 64
+baseline_pca_samples: 20000

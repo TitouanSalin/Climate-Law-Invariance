@@ -2,7 +2,9 @@
 
 CESM2: non-overlapping ~1000 km x 1000 km tiles (10 x 7 grid points on the 0.94 x 1.25 degree
 grid) over the |lat| <= 30 band, exactly as in the Columbia pipeline: 6 x 41 = 246 patches,
-patch ids in row-major (latitude-major) order.
+patch ids in row-major (latitude-major) order.  In the regional-window protocol the target stays on
+these tiles and the inputs are a larger square window of another grid centred on each tile
+(:func:`window_grid`).
 
 Lorenz-96: periodic windows of ``width`` consecutive sites on a 1 x K "grid".
 """
@@ -52,6 +54,29 @@ def tile_patches(n_rows: int, n_cols: int, ph: int, pw: int, lat: np.ndarray | N
     plat = np.asarray(lat)[rows] if lat is not None else None
     plon = np.asarray(lon)[cols] if lon is not None else None
     return PatchGrid(rows, cols, plat, plon)
+
+
+def window_grid(target: PatchGrid, lat: np.ndarray, lon: np.ndarray, size: int) -> PatchGrid:
+    """Square input windows of ``size`` x ``size`` cells of another (regular) grid, centred on every
+    target patch (regional-window protocol: same physical window for every model).  Longitudes wrap;
+    the window must fit inside the latitude band of the input grid."""
+    if target.lat is None or target.lon is None:
+        raise ValueError("window_grid needs the latitudes/longitudes of the target patches")
+    lat, lon = np.asarray(lat, dtype=np.float64), np.asarray(lon, dtype=np.float64)
+    rows, cols = [], []
+    for p in range(target.n_patches):
+        clat = float(np.mean(target.lat[p]))
+        ang = np.deg2rad(np.asarray(target.lon[p], dtype=np.float64))
+        clon = float(np.rad2deg(np.arctan2(np.sin(ang).mean(), np.cos(ang).mean())) % 360.0)
+        i0 = int(np.argmin(np.abs(lat - clat)))
+        j0 = int(np.argmin(np.abs((lon - clon + 180.0) % 360.0 - 180.0)))
+        r = i0 - size // 2 + np.arange(size)
+        if r[0] < 0 or r[-1] >= len(lat):
+            raise ValueError(f"Window of patch {p} (lat {clat:.1f}) leaves the input band; extract a wider band")
+        rows.append(r)
+        cols.append((j0 - size // 2 + np.arange(size)) % len(lon))
+    rows, cols = np.asarray(rows, dtype=np.int64), np.asarray(cols, dtype=np.int64)
+    return PatchGrid(rows, cols, lat[rows], lon[cols])
 
 
 def window_patches(n_sites: int, width: int) -> PatchGrid:

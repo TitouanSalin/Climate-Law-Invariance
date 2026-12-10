@@ -1,0 +1,2 @@
+# Window protocol: swd, same hyper-parameters as configs/cesm2/swd.yaml
+inherit: [../cesm2/swd.yaml, _window.yaml]

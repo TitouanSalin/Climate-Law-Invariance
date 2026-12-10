@@ -25,6 +25,8 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from .common import OutputBounds
+
 CLIMAX_VARS = [
     "land_sea_mask", "orography", "lattitude",
     "2m_temperature", "10m_u_component_of_wind", "10m_v_component_of_wind",
@@ -296,7 +298,7 @@ def geographic_pos_embed(state: dict, patch_lat: np.ndarray, patch_lon: np.ndarr
     return torch.from_numpy(np.stack(out))
 
 
-class ClimaXModel(nn.Module):
+class ClimaXModel(OutputBounds, nn.Module):
     uses_unlabeled = False
     needs_pairs = False
 
@@ -373,7 +375,7 @@ class ClimaXModel(nn.Module):
 
     def predict(self, x, p, u=None):
         _, pred = self.head(self.features(x, p), u)
-        return pred
+        return self.bound(pred)
 
     def analysis_latent(self, z):
         return z

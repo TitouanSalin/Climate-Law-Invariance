@@ -223,8 +223,13 @@ def extract_baseline(kind: str, ds_cfg: dict, dcfg: dict, out_dir: str | Path, l
         return out_dir
     periods = [p for p in dcfg["periods"] if p in ds_cfg["periods"]]
     data = PatchDataset(ds_cfg, logger=logger, periods=periods)
-    rep = BaselineRepresenter(kind, data)
-    result = extract_representation(data, rep, dcfg, logger, with_d3=False)
+    rep = BaselineRepresenter(kind, data, dcfg.get("baseline_pca"))
     info = {"baseline": kind, "periods": periods, "has_predictor": False}
+    if rep.pca_dim:
+        pca = rep.fit_pca(int(dcfg.get("baseline_pca_samples", 20000)), int(dcfg.get("seed", 0)))
+        info["pca"] = {"dim": rep.pca_dim, "input_dim": pca["input_dim"], "explained_variance": pca["explained_variance"]}
+        logger.info("[%s] PCA %d -> %d components, explained variance %.3f", kind, pca["input_dim"], rep.pca_dim,
+                    pca["explained_variance"])
+    result = extract_representation(data, rep, dcfg, logger, with_d3=False)
     _save_outputs(out_dir, result, info, overwrite)
     return out_dir

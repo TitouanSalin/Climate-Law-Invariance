@@ -13,16 +13,19 @@ from torch import nn
 
 
 class CNNEncoder(nn.Module):
-    def __init__(self, in_channels: int, spatial_shape: tuple[int, int], latent_dim: int) -> None:
+    def __init__(self, in_channels: int, spatial_shape: tuple[int, int], latent_dim: int, downsample: int = 1) -> None:
         super().__init__()
         self.in_channels = int(in_channels)
         self.spatial_shape = tuple(int(s) for s in spatial_shape)
-        self.features = nn.Sequential(
-            nn.Conv2d(self.in_channels, 32, kernel_size=3, padding=1), nn.ReLU(inplace=True),
-            nn.Conv2d(32, 32, kernel_size=3, padding=1), nn.ReLU(inplace=True),
-            nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1), nn.ReLU(inplace=True),
-            nn.Conv2d(64, 128, kernel_size=3, padding=1), nn.ReLU(inplace=True),
-        )
+        layers = [nn.Conv2d(self.in_channels, 32, kernel_size=3, padding=1), nn.ReLU(inplace=True),
+                  nn.Conv2d(32, 32, kernel_size=3, padding=1), nn.ReLU(inplace=True)]
+        ch = 32
+        for i in range(max(1, int(downsample))):  # stride-2 stages: 1 = Columbia patches, 2 = 24 x 24 windows
+            out = 64 if i == 0 else 128
+            layers += [nn.Conv2d(ch, out, kernel_size=3, stride=2, padding=1), nn.ReLU(inplace=True)]
+            ch = out
+        layers += [nn.Conv2d(ch, 128, kernel_size=3, padding=1), nn.ReLU(inplace=True)]
+        self.features = nn.Sequential(*layers)
         with torch.no_grad():
             fmap = self.features(torch.zeros(1, self.in_channels, *self.spatial_shape))
         self.feature_shape = tuple(int(s) for s in fmap.shape[1:])
@@ -87,11 +90,11 @@ class AutoEncoder(nn.Module):
     """``forward(x) -> (x_hat, z)`` with x of shape (B, C, H, W)."""
 
     def __init__(self, kind: str, in_channels: int, spatial_shape: tuple[int, int], latent_dim: int,
-                 hidden: tuple[int, int] | None = None) -> None:
+                 hidden: tuple[int, int] | None = None, downsample: int = 1) -> None:
         super().__init__()
         self.kind = kind
         if kind == "cnn2d":
-            self.encoder = CNNEncoder(in_channels, spatial_shape, latent_dim)
+            self.encoder = CNNEncoder(in_channels, spatial_shape, latent_dim, downsample)
             self.decoder = CNNDecoder(in_channels, spatial_shape, latent_dim, self.encoder.feature_shape)
         elif kind == "mlp":
             input_dim = int(in_channels * spatial_shape[0] * spatial_shape[1])

@@ -21,12 +21,13 @@ import torch.nn.functional as F
 from torch import nn
 
 from .alignment import alignment_loss
+from .common import HistFrameNorm, OutputBounds
 from .encoders import AutoEncoder
 from .predictor import CERAPredictor
 from .sindy_torch import PolynomialLibrary, SparseDynamics, dynamics_loss
 
 
-class CERAModel(nn.Module):
+class CERAModel(OutputBounds, nn.Module):
     uses_unlabeled = True
 
     def __init__(self, in_channels: int, spatial_shape: tuple[int, int], n_out: int, n_control: int,
@@ -38,7 +39,9 @@ class CERAModel(nn.Module):
             raise ValueError("align_dims must be <= latent_dim")
         hidden = mcfg.get("ae_hidden")
         self.ae = AutoEncoder(mcfg.get("encoder", "cnn2d"), in_channels, spatial_shape, self.latent_dim,
-                              tuple(hidden) if hidden else None)
+                              tuple(hidden) if hidden else None, int(mcfg.get("cnn_downsample", 1)))
+        # "hist": latents standardised in the historical frame (fixed scale, see HistFrameNorm)
+        self.latent_norm = HistFrameNorm(self.latent_dim) if mcfg.get("latent_norm") == "hist" else None
         pc = mcfg.get("predictor", {})
         self.predictor = CERAPredictor(self.align_dims, n_out, int(pc.get("hidden_dim", 128)),
                                        int(pc.get("n_hidden", 5)))
@@ -73,14 +76,18 @@ class CERAModel(nn.Module):
     def needs_pairs(self) -> bool:
         return self.dynamics is not None and self.lambda_dyn > 0
 
+    def _encode(self, x: torch.Tensor, n_ref: int | None = None) -> torch.Tensor:
+        z = self.ae.encoder(x)
+        return self.latent_norm(z, n_ref) if self.latent_norm is not None else z
+
     def encode(self, x: torch.Tensor, p=None, u=None) -> torch.Tensor:
-        return self.ae.encoder(x)
+        return self._encode(x)
 
     def analysis_latent(self, z: torch.Tensor) -> torch.Tensor:
         return z[:, : self.align_dims] if self.analysis_slice == "aligned" else z
 
     def predict_from_latent(self, z: torch.Tensor) -> torch.Tensor:
-        return self.predictor(z[:, : self.align_dims])
+        return self.bound(self.predictor(z[:, : self.align_dims]))
 
     def predict(self, x: torch.Tensor, p=None, u=None) -> torch.Tensor:
         return self.predict_from_latent(self.encode(x))
@@ -102,7 +109,8 @@ class CERAModel(nn.Module):
         if self.needs_pairs:
             parts += [batch["x_h_next"], batch["x_s_next"]]
         x_all = torch.cat(parts, dim=0)
-        x_hat, z = self.ae(x_all)
+        z = self._encode(x_all, n_ref=nh)  # historical rows first: they define the latent frame
+        x_hat = self.ae.decoder(z)
         rec = F.mse_loss(x_hat, x_all)
         z_h, z_s = z[:nh], z[nh:nh + ns]
         pred = F.mse_loss(self.predict_from_latent(z_h), y_h)

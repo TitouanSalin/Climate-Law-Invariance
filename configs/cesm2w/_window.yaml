@@ -1,0 +1,14 @@
+# Regional-window protocol (mixin, no inherit): every model gets the same 24 x 24 window (33.75 deg) of
+# the 13 inputs regridded to 1.40625 deg (ClimaX grid), centred on each ~1000 km target tile; the target
+# (daily pr) stays on the native CESM2 grid.  All latent models standardise their latent in the
+# historical frame and every prediction is clipped to [0, 1200 mm/day] (about 2x the 1985-2006 maximum).
+experiment: cesm2w
+dataset:
+  kind: cesm2_window
+  store_dir: ${CLIMLAW_ROOT}/data/cesm2                 # native pr (target) and tas (%/K scaling)
+  input_store_dir: ${CLIMLAW_ROOT}/data/cesm2_r1p4_b45   # regridded inputs, +-45 deg
+  patch: {kind: tile, p_lat: 10, p_lon: 7, window: 24}
+  target_cap: 1200.0
+model:
+  cnn_downsample: 2        # 24 x 24 -> 6 x 6 feature maps
+  latent_norm: hist

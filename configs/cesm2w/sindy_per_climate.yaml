@@ -1,0 +1,2 @@
+# Window protocol: sindy_per_climate, same hyper-parameters as configs/cesm2/sindy_per_climate.yaml
+inherit: [../cesm2/sindy_per_climate.yaml, _window.yaml]

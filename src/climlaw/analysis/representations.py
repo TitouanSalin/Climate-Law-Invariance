@@ -80,12 +80,42 @@ class ModelRepresenter(Representer):
 
 
 class BaselineRepresenter(Representer):
-    def __init__(self, kind: str, data) -> None:
+    """Raw inputs or physical features of the input window, optionally compressed by a PCA fitted on
+    historical training samples (features standardised first) to keep the stored series small."""
+
+    def __init__(self, kind: str, data, pca_dim: int | None = None) -> None:
         if kind not in ("raw", "physics"):
             raise ValueError(f"Unknown baseline representation {kind!r}")
         self.kind, self.data, self.name = kind, data, kind
+        self.pca_dim = int(pca_dim) if pca_dim else None
+        self.pca: dict | None = None
 
-    def __call__(self, batch: dict) -> np.ndarray:
+    def features(self, batch: dict) -> np.ndarray:
         if self.kind == "raw":
             return batch["x"].reshape(batch["x"].shape[0], -1).astype(np.float32)
         return physics_features(self.data, batch["x"])
+
+    def fit_pca(self, n_samples: int = 20000, seed: int = 0, batch_size: int = 2048) -> dict:
+        from sklearn.decomposition import PCA
+
+        rng = np.random.default_rng(seed)
+        pos = self.data.valid_positions("hist", "train")
+        t = rng.choice(pos, size=n_samples, replace=True)
+        p = rng.integers(0, self.data.n_patches, size=n_samples)
+        feats = np.concatenate([self.features(self.data.make_batch("hist", t[s:s + batch_size], p[s:s + batch_size]))
+                                for s in range(0, n_samples, batch_size)]).astype(np.float64)
+        feats[~np.isfinite(feats)] = 0.0
+        mean, std = feats.mean(axis=0), feats.std(axis=0)
+        std[std < 1e-8] = 1.0
+        pca = PCA(n_components=min(self.pca_dim, feats.shape[1]), svd_solver="randomized", random_state=seed)
+        pca.fit((feats - mean) / std)
+        self.pca = {"mean": mean, "std": std, "components": pca.components_.T,
+                    "explained_variance": float(pca.explained_variance_ratio_.sum()), "input_dim": int(feats.shape[1])}
+        return self.pca
+
+    def __call__(self, batch: dict) -> np.ndarray:
+        f = self.features(batch)
+        if self.pca is None:
+            return f
+        f = np.where(np.isfinite(f), f, 0.0)
+        return (((f - self.pca["mean"]) / self.pca["std"]) @ self.pca["components"]).astype(np.float32)

@@ -1,0 +1,2 @@
+# Window protocol: noalign, same hyper-parameters as configs/cesm2/noalign.yaml
+inherit: [../cesm2/noalign.yaml, _window.yaml]

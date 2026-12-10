@@ -1,0 +1,2 @@
+# Window protocol: random_encoder, same hyper-parameters as configs/cesm2/random_encoder.yaml
+inherit: [../cesm2/random_encoder.yaml, _window.yaml]

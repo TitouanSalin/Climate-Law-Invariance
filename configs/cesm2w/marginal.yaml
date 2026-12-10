@@ -1,0 +1,2 @@
+# Window protocol: marginal, same hyper-parameters as configs/cesm2/marginal.yaml
+inherit: [../cesm2/marginal.yaml, _window.yaml]

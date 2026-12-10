@@ -95,7 +95,7 @@ def train_run(cfg: dict, seed: int, run_dir: str | Path | None = None, device=No
 
     norm_path = run_dir / "normalizer.json"
     normalizer = Normalizer.load(norm_path) if norm_path.exists() else None
-    periods = ["hist"] if cfg["model"].get("kind", "cera") == "climax" else ["hist", "early"]
+    periods = ["hist"] if cfg["model"].get("kind", "cera") in ("climax", "mlp_baseline") else ["hist", "early"]
     data = PatchDataset(cfg["dataset"], normalizer=normalizer, logger=logger, periods=periods)
     if normalizer is None:
         data.normalizer.save(norm_path)

@@ -21,6 +21,9 @@ SEEDS=(0 1 2)
 if [[ "$EXPERIMENT" == "cesm2" ]]; then
   MODELS=(noalign marginal swd swdn sindy sindy_per_climate sindy_param climax random_encoder)
   SCRIPT=slurm/train.sbatch
+elif [[ "$EXPERIMENT" == "cesm2w" ]]; then
+  MODELS=(noalign marginal swd swdn sindy sindy_per_climate sindy_param climax mlp random_encoder)
+  SCRIPT=slurm/train.sbatch
 elif [[ "$EXPERIMENT" == "l96_two" ]]; then
   MODELS=(noalign marginal swd swdn sindy sindy_per_climate sindy_param random_encoder)
   SCRIPT=slurm/train_cpu.sbatch
@@ -39,7 +42,7 @@ for model in "${MODELS[@]}"; do
     if [[ -n "$SUBMIT" ]]; then id=$("${cmd[@]}"); JOBS="${JOBS}:${id%%;*}"; MJOBS="${MJOBS}:${id%%;*}"; echo "submitted ${id} ${EXPERIMENT}-${model}-s${seed}"
     else echo "${cmd[*]}"; JOBS="${JOBS}:DRYRUN"; MJOBS="${MJOBS}:DRYRUN"; fi
   done
-  if [[ -n "$ANALYSIS_TAG" && "$EXPERIMENT" == "cesm2" ]]; then  # GPU latent extraction once this model's seeds end
+  if [[ -n "$ANALYSIS_TAG" && "$EXPERIMENT" == cesm2* ]]; then  # GPU latent extraction once this model's seeds end
     cmd=(sbatch --parsable --job-name="${EXPERIMENT}-latents-${model}" --dependency="afterany${MJOBS}"
          slurm/extract_latents.sbatch "configs/diagnostics/${EXPERIMENT}.yaml" --models "$model" --no-baselines)
     if [[ -n "$SUBMIT" ]]; then id=$("${cmd[@]}"); EXTRACT="${EXTRACT}:${id%%;*}"; echo "submitted ${id} latents ${model}"

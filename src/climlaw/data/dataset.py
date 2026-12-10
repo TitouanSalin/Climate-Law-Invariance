@@ -22,7 +22,8 @@ import numpy as np
 
 from ..utils import format_bytes, get_logger
 from .normalization import Normalizer
-from .patches import PatchGrid, gather_inputs, gather_target, select_patches, tile_patches, window_patches
+from .patches import (PatchGrid, gather_inputs, gather_target, select_patches, tile_patches, window_grid,
+                      window_patches)
 from .store import BandStore
 
 
@@ -31,6 +32,11 @@ class Period:
     name: str
     store: BandStore
     t_store: np.ndarray  # indices into the store time axis (sorted, contiguous days)
+    in_store: BandStore | None = None  # store of the inputs when they live on another grid (window protocol)
+
+    @property
+    def inputs_store(self) -> BandStore:
+        return self.in_store if self.in_store is not None else self.store
 
 
 class PatchDataset:
@@ -43,6 +49,7 @@ class PatchDataset:
         self.target = cfg["target"]
         self.log1p = list(cfg.get("log1p", []))
         root = Path(cfg["store_dir"])
+        in_root = Path(cfg["input_store_dir"]) if cfg.get("input_store_dir") else None
         wanted = periods or list(cfg["periods"].keys())
         if "hist" not in wanted:
             wanted = ["hist"] + list(wanted)
@@ -58,7 +65,14 @@ class PatchDataset:
                     raise ValueError(f"Period {name}: no days for years {pc['years']} in {store.path}")
             else:
                 t = np.arange(store.n_days)
-            self.periods[name] = Period(name, store, t)
+            in_store = None
+            if in_root is not None:
+                in_store = BandStore(in_root / pc["store"])
+                if in_store.n_days != store.n_days or not np.array_equal(in_store.year, store.year) \
+                        or not np.array_equal(in_store.doy, store.doy):
+                    raise ValueError(f"Period {name}: input store {in_store.path} and target store {store.path} "
+                                     "do not share the same days")
+            self.periods[name] = Period(name, store, t, in_store)
 
         ref = self.periods["hist"].store
         _, H, W = ref.shape
@@ -69,6 +83,13 @@ class PatchDataset:
             self.grid = window_patches(W, int(pcfg["width"]))
         else:
             raise ValueError(f"Unknown patch kind {pcfg['kind']!r}")
+        # inputs: the same tiles, or a square window of the input grid centred on every target tile
+        if pcfg.get("window"):
+            in_ref = self.periods["hist"].inputs_store
+            self.input_grid: PatchGrid = window_grid(self.grid, in_ref.lat, in_ref.lon, int(pcfg["window"]))
+        else:
+            self.input_grid = self.grid
+        self.target_cap = float(cfg["target_cap"]) if cfg.get("target_cap") else None
         self.controls_kind = cfg.get("controls", "none")
         self.n_control = 2 if self.controls_kind == "seasonal" else 0
         self.normalizer = normalizer if normalizer is not None else self.fit_normalizer()
@@ -84,7 +105,15 @@ class PatchDataset:
 
     @property
     def spatial_shape(self) -> tuple[int, int]:
-        return self.grid.shape
+        return self.input_grid.shape
+
+    def target_bounds(self) -> tuple[float, float] | None:
+        """Physical bounds of the target in normalised units: 0 and ``target_cap`` (e.g. 2x the
+        historical maximum of daily precipitation).  Predictions are clipped to them."""
+        if self.target_cap is None:
+            return None
+        lo, hi = self.normalizer.transform(self.target, np.array([0.0, self.target_cap]))
+        return float(lo), float(hi)
 
     @property
     def n_out(self) -> int:
@@ -133,7 +162,11 @@ class PatchDataset:
         P = self.periods["hist"]
         pos = self.positions("hist", "train")
         self.logger.info("Fitting normalisation on hist/train (%d days)", len(pos))
-        return Normalizer.fit_from_store(P.store, self.inputs + [self.target], P.t_store[pos], self.log1p)
+        if P.in_store is None:
+            return Normalizer.fit_from_store(P.store, self.inputs + [self.target], P.t_store[pos], self.log1p)
+        n_in = Normalizer.fit_from_store(P.in_store, self.inputs, P.t_store[pos], self.log1p)
+        n_out = Normalizer.fit_from_store(P.store, [self.target], P.t_store[pos], self.log1p)
+        return Normalizer({**n_in.stats, **n_out.stats}, self.log1p)
 
     # ------------------------------------------------------------------ loading
     def load(self, period: str, dtype=np.float16, chunk: int = 512) -> None:
@@ -142,13 +175,14 @@ class PatchDataset:
         P = self.periods[period]
         T = len(P.t_store)
         _, H, W = P.store.shape
-        X = np.empty((T, len(self.inputs), H, W), dtype=dtype)
+        _, Hi, Wi = P.inputs_store.shape
+        X = np.empty((T, len(self.inputs), Hi, Wi), dtype=dtype)
         Y = np.empty((T, H, W), dtype=dtype)
         n_missing = np.zeros(len(self.inputs) + 1, dtype=np.int64)
         for s in range(0, T, chunk):
             sel = P.t_store[s:s + chunk]
             for c, name in enumerate(self.inputs):
-                block = self.normalizer.transform(name, P.store.read(name, sel))
+                block = self.normalizer.transform(name, P.inputs_store.read(name, sel))
                 n_missing[c] += int(np.count_nonzero(~np.isfinite(block)))
                 X[s:s + len(sel), c] = np.nan_to_num(block, nan=0.0, posinf=0.0, neginf=0.0).astype(dtype)
             block = self.normalizer.transform(self.target, P.store.read(self.target, sel))
@@ -156,8 +190,9 @@ class PatchDataset:
             Y[s:s + len(sel)] = np.nan_to_num(block, nan=0.0, posinf=0.0, neginf=0.0).astype(dtype)
         # Missing values (e.g. 850 hPa fields below the surface over high terrain) are imputed with the
         # historical-training mean, i.e. 0 in normalised units (Columbia used the patch mean).
-        self.missing_fraction[period] = {name: float(n) / (T * H * W)
-                                         for name, n in zip(self.inputs + [self.target], n_missing) if n}
+        sizes = [T * Hi * Wi] * len(self.inputs) + [T * H * W]
+        self.missing_fraction[period] = {name: float(n) / size
+                                         for name, n, size in zip(self.inputs + [self.target], n_missing, sizes) if n}
         if self.missing_fraction[period]:
             self.logger.info("Period %s: imputed missing values %s", period,
                              {k: f"{v:.2%}" for k, v in self.missing_fraction[period].items()})
@@ -188,14 +223,14 @@ class PatchDataset:
         X, Y = self._X[period], self._Y[period]
         t_pos, p_idx = np.asarray(t_pos), np.asarray(p_idx)
         out = {
-            "x": gather_inputs(X, t_pos, p_idx, self.grid).astype(np.float32),
+            "x": gather_inputs(X, t_pos, p_idx, self.input_grid).astype(np.float32),
             "y": gather_target(Y, t_pos, p_idx, self.grid).astype(np.float32),
             "u": self.controls(period, t_pos),
             "t": t_pos,
             "p": p_idx,
         }
         if with_next:
-            out["x_next"] = gather_inputs(X, t_pos + 1, p_idx, self.grid).astype(np.float32)
+            out["x_next"] = gather_inputs(X, t_pos + 1, p_idx, self.input_grid).astype(np.float32)
             out["y_next"] = gather_target(Y, t_pos + 1, p_idx, self.grid).astype(np.float32)
             out["u_next"] = self.controls(period, t_pos + 1)
         return out

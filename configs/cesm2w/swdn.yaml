@@ -1,0 +1,2 @@
+# Window protocol: swdn, same hyper-parameters as configs/cesm2/swdn.yaml
+inherit: [../cesm2/swdn.yaml, _window.yaml]
