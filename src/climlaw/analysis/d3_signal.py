@@ -177,18 +177,23 @@ def default_edges(transform: str, stats: tuple[float, float] | None = None, n_bi
     return np.linspace(mean - n_sigma * std, mean + n_sigma * std, n_bins + 1)
 
 
-def twin_quantile_noise(ds_cfg: dict, qs, years: tuple[int, int], ref: str = "hist", twin: str = "twin") -> dict:
-    """|q_twin - q_ref| of the true target over the same ``years`` on the patch domain (internal variability)."""
+def twin_quantile_noise(ds_cfg: dict, qs, block_years: int = 5, periods: tuple[str, ...] = ("hist", "twin")) -> dict:
+    """Internal-variability scale of the true target quantiles: standard deviation, over all
+    ``block_years``-long blocks of the historical run and of its twin (6 + 6 blocks for 1985-2014),
+    of the quantiles computed block by block on the patch domain.  This is the sampling spread of a
+    quantile estimated over ``block_years`` years, i.e. over a period as long as the D3 reference
+    (2010-2014); a true change smaller than about twice this spread cannot be told from noise."""
     from pathlib import Path
 
     from ..data.patches import tile_patches
     from ..data.store import BandStore
 
     root = Path(ds_cfg["store_dir"])
-    vals = {}
-    mask = None
-    for period in (ref, twin):
-        store = BandStore(root / ds_cfg["periods"][period]["store"])
+    qs = np.asarray(qs, dtype=float)
+    blocks, mask = [], None
+    for period in periods:
+        pc_period = ds_cfg["periods"][period]
+        store = BandStore(root / pc_period["store"])
         if mask is None:
             pc = ds_cfg["patch"]
             _, H, W = store.shape
@@ -196,7 +201,10 @@ def twin_quantile_noise(ds_cfg: dict, qs, years: tuple[int, int], ref: str = "hi
             mask = np.zeros((H, W), bool)
             for p in range(grid.n_patches):
                 mask[np.ix_(grid.rows[p], grid.cols[p])] = True
-        t = store.years_index(int(years[0]), int(years[1]))
-        x = store.read(ds_cfg["target"], t)[:, mask]
-        vals[period] = np.quantile(x[np.isfinite(x)], np.asarray(qs, dtype=float))
-    return {float(q): float(abs(a - b)) for q, a, b in zip(qs, vals[twin], vals[ref])}
+        y0, y1 = (int(v) for v in pc_period["years"])
+        for b0 in range(y0, y1 + 1, block_years):
+            b1 = min(b0 + block_years - 1, y1)
+            x = store.read(ds_cfg["target"], store.years_index(b0, b1))[:, mask]
+            blocks.append(np.quantile(x[np.isfinite(x)], qs))
+    blocks = np.stack(blocks)
+    return {float(q): float(sd) for q, sd in zip(qs, blocks.std(axis=0, ddof=1))}

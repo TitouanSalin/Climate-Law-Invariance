@@ -9,5 +9,5 @@ d2:
   jacobian_states: 200
 d3:
   quantiles: [0.5, 0.9, 0.95, 0.99, 0.995, 0.999]
-  twin_noise: {years: [2010, 2014]}   # same years as the historical reference (test split)
+  twin_noise: {block_years: 5}       # spread of 5-year-block quantiles, hist + twin (12 blocks)
   noise_factor: 2.0
