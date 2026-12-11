@@ -10,7 +10,7 @@ model:
     layer_decay: 0.75
     new_variables: analog
     lat_descending: false
-    bf16: true
+    bf16: false      # fp32: bf16 autocast segfaults on AMD MI100 with ROCm 6.4 (fp32 runs at ~2.7 min/epoch)
 train:
   batch_size: 256
   steps_per_epoch: 400
