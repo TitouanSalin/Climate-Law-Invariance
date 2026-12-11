@@ -100,3 +100,17 @@ def test_window_pipeline_end_to_end(tmp_path):
     d2 = pd.read_csv(res / "d2_patches.csv")
     assert {"anom_transfer_ratio_late", "support_frac_late", "jac_dist_norm_late"} <= set(d2.columns)
     assert set(pd.read_csv(res / "d3.csv")["name"]) == {"noalign", "swd", "sindy", "mlp"}
+
+
+
+def test_on_device_batches_match_numpy(tmp_path):
+    store_dir, in_dir = build_synthetic_cesm2_window(tmp_path)
+    ds = cesm2_window_dataset_cfg(store_dir, in_dir, window=6)
+    a = PatchDataset(ds, periods=["hist"])
+    b = PatchDataset(ds, normalizer=a.normalizer, periods=["hist"])
+    b.set_storage_device(torch.device("cpu"))
+    t, p = np.array([0, 5, 9]), np.array([0, 2, 5])
+    ba, bb = a.make_batch("hist", t, p, with_next=True), b.make_batch("hist", t, p, with_next=True)
+    for k in ("x", "y", "x_next", "y_next"):
+        assert isinstance(bb[k], torch.Tensor)
+        assert np.allclose(ba[k], bb[k].numpy())

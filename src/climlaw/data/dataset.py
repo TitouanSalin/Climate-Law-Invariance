@@ -93,6 +93,7 @@ class PatchDataset:
         self.controls_kind = cfg.get("controls", "none")
         self.n_control = 2 if self.controls_kind == "seasonal" else 0
         self.normalizer = normalizer if normalizer is not None else self.fit_normalizer()
+        self.storage_device = None  # torch device holding the loaded arrays (training speed-up), None = numpy
         self._X: dict[str, np.ndarray] = {}
         self._Y: dict[str, np.ndarray] = {}
         self._valid: dict[tuple, np.ndarray] = {}
@@ -196,6 +197,11 @@ class PatchDataset:
         if self.missing_fraction[period]:
             self.logger.info("Period %s: imputed missing values %s", period,
                              {k: f"{v:.2%}" for k, v in self.missing_fraction[period].items()})
+        if self.storage_device is not None:  # move the period to the device once; batches are gathered there
+            import torch
+
+            X = torch.from_numpy(X).to(self.storage_device)
+            Y = torch.from_numpy(Y).to(self.storage_device)
         self._X[period], self._Y[period] = X, Y
         self.logger.info("Loaded period %s: %d steps, %s", period, T, format_bytes(X.nbytes + Y.nbytes))
 
@@ -217,11 +223,47 @@ class PatchDataset:
         angle = 2.0 * np.pi * (doy - 1.0) / 365.0
         return np.stack([np.sin(angle), np.cos(angle)], axis=1).astype(np.float32)
 
+    def set_storage_device(self, device) -> None:
+        """Keep loaded periods as torch tensors on ``device`` and gather batches there (no host gather and
+        copy per step).  Batches then hold torch tensors for x / y; must be called before loading."""
+        if self._X:
+            raise RuntimeError("set_storage_device must be called before any period is loaded")
+        self.storage_device = device
+
+    def _make_batch_torch(self, period, t_pos, p_idx, with_next):
+        import torch
+
+        X, Y, dev = self._X[period], self._Y[period], self.storage_device
+        if not hasattr(self, "_grid_t"):
+            self._grid_t = {k: torch.as_tensor(v, device=dev) for k, v in
+                            (("in_rows", self.input_grid.rows), ("in_cols", self.input_grid.cols),
+                             ("rows", self.grid.rows), ("cols", self.grid.cols))}
+        g = self._grid_t
+        p = torch.as_tensor(p_idx, device=dev)
+        c = torch.arange(X.shape[1], device=dev)
+
+        def gx(t):
+            r, q = g["in_rows"][p], g["in_cols"][p]
+            return X[t[:, None, None, None], c[None, :, None, None], r[:, None, :, None], q[:, None, None, :]].float()
+
+        def gy(t):
+            r, q = g["rows"][p], g["cols"][p]
+            return Y[t[:, None, None], r[:, :, None], q[:, None, :]].reshape(len(t), -1).float()
+
+        t = torch.as_tensor(t_pos, device=dev)
+        out = {"x": gx(t), "y": gy(t), "u": self.controls(period, t_pos), "t": t_pos, "p": p_idx}
+        if with_next:
+            out["x_next"], out["y_next"] = gx(t + 1), gy(t + 1)
+            out["u_next"] = self.controls(period, t_pos + 1)
+        return out
+
     def make_batch(self, period: str, t_pos: np.ndarray, p_idx: np.ndarray, with_next: bool = False) -> dict:
         if period not in self._X:
             self.load(period)
-        X, Y = self._X[period], self._Y[period]
         t_pos, p_idx = np.asarray(t_pos), np.asarray(p_idx)
+        if self.storage_device is not None:
+            return self._make_batch_torch(period, t_pos, p_idx, with_next)
+        X, Y = self._X[period], self._Y[period]
         out = {
             "x": gather_inputs(X, t_pos, p_idx, self.input_grid).astype(np.float32),
             "y": gather_target(Y, t_pos, p_idx, self.grid).astype(np.float32),

@@ -12,3 +12,5 @@ dataset:
 model:
   cnn_downsample: 2        # 24 x 24 -> 6 x 6 feature maps
   latent_norm: hist
+train:
+  data_on_device: true     # periods kept on the GPU (~10 GB), windows gathered there

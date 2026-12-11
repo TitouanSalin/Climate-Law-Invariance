@@ -49,6 +49,28 @@ def to_torch(batch: dict, device) -> dict:
     return out
 
 
+def make_scheduler(optimizer, scfg: dict | None, max_epochs: int, steps_per_epoch: int):
+    """Per-step learning-rate schedule.  ``{kind: cosine, warmup_epochs: w, min_lr_ratio: r}``: linear
+    warm-up over w epochs, then cosine decay to r x the base rate at ``max_epochs``.  None = constant."""
+    if not scfg or scfg.get("kind", "constant") == "constant":
+        return None
+    if scfg["kind"] != "cosine":
+        raise ValueError(f"Unknown learning-rate schedule {scfg['kind']!r}")
+    import math
+
+    warm = int(float(scfg.get("warmup_epochs", 0)) * steps_per_epoch)
+    total = max(1, max_epochs * steps_per_epoch)
+    floor = float(scfg.get("min_lr_ratio", 0.0))
+
+    def factor(step: int) -> float:
+        if step < warm:
+            return (step + 1) / warm
+        progress = min(1.0, (step - warm) / max(1, total - warm))
+        return floor + (1.0 - floor) * 0.5 * (1.0 + math.cos(math.pi * progress))
+
+    return torch.optim.lr_scheduler.LambdaLR(optimizer, factor)
+
+
 def make_batch(data: PatchDataset, model, rng: np.random.Generator, batch_size: int, split: str = "train") -> dict:
     pairs = bool(getattr(model, "needs_pairs", False))
     if model.uses_unlabeled:
@@ -97,6 +119,8 @@ def train_run(cfg: dict, seed: int, run_dir: str | Path | None = None, device=No
     normalizer = Normalizer.load(norm_path) if norm_path.exists() else None
     periods = ["hist"] if cfg["model"].get("kind", "cera") in ("climax", "mlp_baseline") else ["hist", "early"]
     data = PatchDataset(cfg["dataset"], normalizer=normalizer, logger=logger, periods=periods)
+    if tcfg.get("data_on_device", False) and device.type == "cuda":
+        data.set_storage_device(device)  # batches gathered on the GPU (window protocol: large inputs)
     if normalizer is None:
         data.normalizer.save(norm_path)
     if not (run_dir / "config.yaml").exists():
@@ -119,12 +143,16 @@ def train_run(cfg: dict, seed: int, run_dir: str | Path | None = None, device=No
 
     lr, wd = float(tcfg.get("lr", 1e-3)), float(tcfg.get("weight_decay", 1e-3))
     optimizer = torch.optim.AdamW(model.optimizer_param_groups(lr, wd))
+    scheduler = make_scheduler(optimizer, tcfg.get("schedule"), int(tcfg.get("max_epochs", 50)),
+                               int(tcfg.get("steps_per_epoch", 1000)))
     rng = np.random.default_rng(seed)
     start_epoch, best_val, best_epoch, wait, history = 1, float("inf"), 0, 0, []
     if last_path.exists():
         ck = torch.load(last_path, map_location=device, weights_only=False)
         model.load_checkpoint_state(ck["model"])
         optimizer.load_state_dict(ck["optimizer"])
+        if scheduler is not None and ck.get("scheduler") is not None:
+            scheduler.load_state_dict(ck["scheduler"])
         start_epoch, best_val, best_epoch = ck["epoch"] + 1, ck["best_val"], ck["best_epoch"]
         wait, history = ck["wait"], ck["history"]
         rng.bit_generator.state = ck["rng_state"]
@@ -151,6 +179,8 @@ def train_run(cfg: dict, seed: int, run_dir: str | Path | None = None, device=No
             if clip > 0:
                 torch.nn.utils.clip_grad_norm_(model.parameters(), clip)
             optimizer.step()
+            if scheduler is not None:
+                scheduler.step()
             for key, value in out.items():
                 acc[key].append(float(value.detach()))
         thresholded = False
@@ -176,7 +206,8 @@ def train_run(cfg: dict, seed: int, run_dir: str | Path | None = None, device=No
             torch.save({"model": model.checkpoint_state(), "epoch": epoch, "val": val}, best_path)
         else:
             wait += 1
-        torch.save({"model": model.checkpoint_state(), "optimizer": optimizer.state_dict(), "epoch": epoch,
+        torch.save({"model": model.checkpoint_state(), "optimizer": optimizer.state_dict(),
+                    "scheduler": scheduler.state_dict() if scheduler is not None else None, "epoch": epoch,
                     "best_val": best_val, "best_epoch": best_epoch, "wait": wait, "history": history,
                     "rng_state": rng.bit_generator.state}, last_path)
         pd.DataFrame(history).to_csv(run_dir / "history.csv", index=False)

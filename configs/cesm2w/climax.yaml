@@ -1,0 +1,22 @@
+# ClimaX in the window protocol: 1.40625-deg checkpoint (patch size 4 -> 6 x 6 tokens of 5.625 deg, the
+# pretraining scale), all 13 inputs (huss, rsds and the layer temperature get new embeddings initialised from
+# the closest pretrained variable), full fine-tuning with layer-wise learning-rate decay 0.75, warm-up + cosine
+# schedule, 100 epochs, historical labels only.  Latitudes ascending as in the ClimaX pretraining grid.
+inherit: [../cesm2/climax.yaml, _window.yaml]
+model:
+  climax:
+    checkpoint: ${CLIMLAW_ROOT}/pretrained/climax_1.40625deg.ckpt
+    finetune: full
+    layer_decay: 0.75
+    new_variables: analog
+    lat_descending: false
+    bf16: true
+train:
+  batch_size: 256
+  steps_per_epoch: 400
+  max_epochs: 100
+  patience: 20
+  lr: 0.0002
+  weight_decay: 0.05
+  grad_clip: 1.0
+  schedule: {kind: cosine, warmup_epochs: 5, min_lr_ratio: 0.01}

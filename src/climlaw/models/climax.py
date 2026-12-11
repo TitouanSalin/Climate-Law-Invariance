@@ -25,7 +25,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from .common import OutputBounds
+from .common import HistFrameNorm, OutputBounds
 
 CLIMAX_VARS = [
     "land_sea_mask", "orography", "lattitude",
@@ -61,6 +61,14 @@ CHANNEL_TO_CLIMAX = {
     "zg850": "geopotential_850",
     "psl": "mean_sea_level_pressure",
     "sfcWind": "10m_wind_speed",
+}
+
+# Inputs without a pretrained ClimaX variable: in the "analog" mode they get their own (trainable) token and
+# variable embeddings, initialised from the physically closest pretrained variable.
+CHANNEL_ANALOGS = {
+    "huss": "specific_humidity_925",               # 2 m specific humidity  <- lowest humidity level
+    "rsds": "toa_incident_solar_radiation",        # surface downwelling shortwave <- top-of-atmosphere solar
+    "tlayer850_500": "temperature_700",            # 850-500 hPa layer temperature <- mid-layer temperature
 }
 
 CLIMAX_URLS = {
@@ -189,12 +197,18 @@ class ClimaXHead(nn.Module):
                 if m.bias is not None:
                     nn.init.zeros_(m.bias)
 
-    def forward(self, agg: torch.Tensor, u: torch.Tensor | None):
+    def pool(self, agg: torch.Tensor) -> torch.Tensor:
         small = self.compress(agg)
         w = torch.softmax(self.attn_pool(small), dim=1)
-        latent = (w * small).sum(dim=1)
+        return (w * small).sum(dim=1)
+
+    def predict(self, latent: torch.Tensor, u: torch.Tensor | None) -> torch.Tensor:
         inp = latent if self.control_dim == 0 else torch.cat([latent, u], dim=1)
-        return latent, self.predictor(inp)
+        return self.predictor(inp)
+
+    def forward(self, agg: torch.Tensor, u: torch.Tensor | None):
+        latent = self.pool(agg)
+        return latent, self.predict(latent, u)
 
 
 # ------------------------------------------------------------------------------ checkpoint
@@ -271,8 +285,13 @@ def _padded_centers(values: np.ndarray, p: int) -> np.ndarray:
 
 
 def geographic_pos_embed(state: dict, patch_lat: np.ndarray, patch_lon: np.ndarray, patch_size: int,
-                         lat_descending: bool = True) -> torch.Tensor:
-    """Interpolate the pretrained token grid embedding at every patch's token centres -> (P, n_tok, D)."""
+                         lat_descending: bool = False) -> torch.Tensor:
+    """Interpolate the pretrained token grid embedding at every patch's token centres -> (P, n_tok, D).
+
+    The pretraining data of ClimaX were regridded with latitudes ascending from -90 + res/2
+    (``src/data_preprocessing/regrid.py``), so the first token row is the southernmost one;
+    ``lat_descending=True`` (the earlier default, inherited from the Columbia port) flips it.
+    """
     from scipy.interpolate import RegularGridInterpolator
 
     pos = state["pos_embed"].squeeze(0).float().numpy()
@@ -299,6 +318,15 @@ def geographic_pos_embed(state: dict, patch_lat: np.ndarray, patch_lon: np.ndarr
 
 
 class ClimaXModel(OutputBounds, nn.Module):
+    """ClimaX encoder + attention-pooled 64-d latent + CERA-style predictor, historical labels only.
+
+    ``climax.finetune``: ``last_block`` (frozen backbone except the last block and final norm, the
+    original setting) or ``full`` (every parameter trained, with layer-wise learning-rate decay
+    ``climax.layer_decay`` from the head down to the embeddings).  ``climax.new_variables: analog``
+    also feeds the inputs that have no pretrained ClimaX variable (see ``CHANNEL_ANALOGS``).
+    ``model.latent_norm: hist`` standardises the pooled latent (all training rows are historical).
+    """
+
     uses_unlabeled = False
     needs_pairs = False
 
@@ -308,12 +336,16 @@ class ClimaXModel(OutputBounds, nn.Module):
         cc = mcfg.get("climax", {})
         state = state if state is not None else load_climax_state(cc["checkpoint"])
         arch = infer_architecture(state)
-        self.channel_idx = [i for i, n in enumerate(input_names) if n in CHANNEL_TO_CLIMAX]
+        mapping = dict(CHANNEL_TO_CLIMAX)
+        if cc.get("new_variables") == "analog":
+            mapping.update(CHANNEL_ANALOGS)
+        self.channel_idx = [i for i, n in enumerate(input_names) if n in mapping]
         if not self.channel_idx:
             raise ValueError("None of the input channels maps to a ClimaX variable")
-        climax_idx = [CLIMAX_VARS.index(CHANNEL_TO_CLIMAX[input_names[i]]) for i in self.channel_idx]
+        climax_idx = [CLIMAX_VARS.index(mapping[input_names[i]]) for i in self.channel_idx]
         self.matched = [input_names[i] for i in self.channel_idx]
         self.patch_size = arch["patch_size"]
+        self.depth = arch["depth"]
         self.extractor = ClimaXFeatureExtractor(len(self.channel_idx), self.patch_size, arch["embed_dim"],
                                                 arch["depth"], int(cc.get("num_heads", 16)), arch["mlp_ratio"],
                                                 float(cc.get("drop_rate", 0.1)), 0.0,
@@ -323,21 +355,25 @@ class ClimaXModel(OutputBounds, nn.Module):
         if grid.lat is None:
             raise ValueError("ClimaX needs latitude/longitude of the patches (CESM2 only)")
         self.register_buffer("pos_embed", geographic_pos_embed(state, grid.lat, grid.lon, self.patch_size,
-                                                               bool(cc.get("lat_descending", True))),
+                                                               bool(cc.get("lat_descending", False))),
                              persistent=False)
         ph, pw = grid.shape
         self.pad = ((-ph) % self.patch_size, (-pw) % self.patch_size)
-        self.finetune_last_block = bool(cc.get("finetune_last_block", True))
+        self.finetune = str(cc.get("finetune", "last_block" if cc.get("finetune_last_block", True) else "none"))
+        if self.finetune not in ("full", "last_block", "none"):
+            raise ValueError(f"climax.finetune must be full, last_block or none, got {self.finetune!r}")
         for prm in self.extractor.parameters():
-            prm.requires_grad = False
-        if self.finetune_last_block:
+            prm.requires_grad = self.finetune == "full"
+        if self.finetune == "last_block":
             for prm in list(self.extractor.blocks[-1].parameters()) + list(self.extractor.norm.parameters()):
                 prm.requires_grad = True
         self.backbone_lr_mult = float(cc.get("backbone_lr_mult", 0.1))
+        self.layer_decay = float(cc.get("layer_decay", 0.75))
         self.use_bf16 = bool(cc.get("bf16", True))
         self.head = ClimaXHead(arch["embed_dim"], int(mcfg.get("latent_dim", 64)), n_out,
                                int(mcfg.get("predictor", {}).get("hidden_dim", 128)),
                                int(mcfg.get("predictor", {}).get("n_hidden", 5)), control_dim=n_control)
+        self.latent_norm = HistFrameNorm(int(mcfg.get("latent_dim", 64))) if mcfg.get("latent_norm") == "hist" else None
 
     def _prep(self, x: torch.Tensor) -> torch.Tensor:
         x = x[:, self.channel_idx]
@@ -346,58 +382,99 @@ class ClimaXModel(OutputBounds, nn.Module):
         return x
 
     def train(self, mode: bool = True):
-        """Frozen blocks always stay in eval mode (deterministic features, no dropout)."""
+        """Frozen parts always stay in eval mode (deterministic features, no dropout)."""
         super().train(mode)
-        self.extractor.token_embeds.eval()
-        if self.extractor.aggregate:
-            self.extractor.var_agg.eval()
-        for blk in self.extractor.blocks[:-1]:
-            blk.eval()
+        if self.finetune != "full":
+            self.extractor.token_embeds.eval()
+            if self.extractor.aggregate:
+                self.extractor.var_agg.eval()
+            for blk in self.extractor.blocks[:-1]:
+                blk.eval()
         return self
+
+    def _amp(self, device):
+        amp = device.type == "cuda" and self.use_bf16
+        # bf16 where supported (Ampere/Ada, AMD MI100+); fp16 on older GPUs (RTX 20xx, GTX 1080 Ti)
+        dtype = torch.bfloat16 if (amp and torch.cuda.is_bf16_supported()) else torch.float16
+        return amp, dtype
 
     def features(self, x: torch.Tensor, p: torch.Tensor) -> torch.Tensor:
         xs = self._prep(x)
         pos = self.pos_embed[p]
-        amp = x.device.type == "cuda" and self.use_bf16
-        # bf16 where supported (Ampere/Ada: A-series, RTX 4090); fp16 on older GPUs (RTX 20xx, GTX 1080 Ti)
-        amp_dtype = torch.bfloat16 if (amp and torch.cuda.is_bf16_supported()) else torch.float16
+        amp, amp_dtype = self._amp(x.device)
+        if self.finetune == "full":
+            with torch.autocast(device_type=x.device.type, dtype=amp_dtype, enabled=amp):
+                tokens, V, P = self.extractor.forward_frozen(xs, pos, self.lead_time)
+                out = self.extractor.forward_tail(tokens, V, P)
+            return out.float()
         with torch.no_grad(), torch.autocast(device_type=x.device.type, dtype=amp_dtype, enabled=amp):
             tokens, V, P = self.extractor.forward_frozen(xs, pos, self.lead_time)
         tokens = tokens.float()
-        if self.finetune_last_block:  # gradients flow unless the caller disabled them
+        if self.finetune == "last_block":  # gradients flow unless the caller disabled them
             return self.extractor.forward_tail(tokens, V, P)
         with torch.no_grad():
             return self.extractor.forward_tail(tokens, V, P)
 
+    def _latent(self, x, p, n_ref: int | None = None):
+        latent = self.head.pool(self.features(x, p))
+        return self.latent_norm(latent, n_ref) if self.latent_norm is not None else latent
+
     def encode(self, x, p, u=None):
-        latent, _ = self.head(self.features(x, p), u)
-        return latent
+        return self._latent(x, p)
 
     def predict(self, x, p, u=None):
-        _, pred = self.head(self.features(x, p), u)
-        return self.bound(pred)
+        return self.bound(self.head.predict(self._latent(x, p), u))
 
     def analysis_latent(self, z):
         return z
 
     def losses(self, batch: dict) -> dict:
-        pred = self.predict(batch["x_h"], batch["p_h"], batch.get("u_h"))
+        x = batch["x_h"]
+        latent = self._latent(x, batch["p_h"], n_ref=x.shape[0])  # every training row is historical
+        pred = self.bound(self.head.predict(latent, batch.get("u_h")))
         loss = F.mse_loss(pred, batch["y_h"])
         return {"total": loss, "pred": loss}
 
     def optimizer_param_groups(self, lr: float, weight_decay: float) -> list[dict]:
-        groups = [{"params": list(self.head.parameters()), "lr": lr, "weight_decay": weight_decay}]
-        tail = [p for p in list(self.extractor.blocks[-1].parameters()) + list(self.extractor.norm.parameters())
-                if p.requires_grad]
-        if tail:
-            groups.append({"params": tail, "lr": lr * self.backbone_lr_mult, "weight_decay": weight_decay})
+        def split(params, scale):  # no weight decay on biases, norms and embeddings (1-D / embedding tensors)
+            params = [p for p in params if p.requires_grad]
+            decay = [p for p in params if p.ndim > 1 and p is not self.extractor.channel_embed]
+            no_decay = [p for p in params if not (p.ndim > 1 and p is not self.extractor.channel_embed)]
+            return [g for g in ({"params": decay, "lr": lr * scale, "weight_decay": weight_decay},
+                                {"params": no_decay, "lr": lr * scale, "weight_decay": 0.0}) if g["params"]]
+
+        groups = split(list(self.head.parameters()), 1.0)
+        if self.finetune == "last_block":
+            tail = list(self.extractor.blocks[-1].parameters()) + list(self.extractor.norm.parameters())
+            groups += split(tail, self.backbone_lr_mult)
+        elif self.finetune == "full":  # layer-wise decay: head 1, last block d, ..., embeddings d^(depth+1)
+            ex = self.extractor
+            groups += split(list(ex.norm.parameters()) + list(ex.blocks[-1].parameters()), self.layer_decay)
+            for i in range(self.depth - 2, -1, -1):
+                groups += split(list(ex.blocks[i].parameters()), self.layer_decay ** (self.depth - i))
+            emb = list(ex.token_embeds.parameters()) + [ex.channel_embed]
+            if ex.aggregate:
+                emb += [ex.var_query] + list(ex.var_agg.parameters()) + list(ex.lead_time_embed.parameters())
+            groups += split(emb, self.layer_decay ** (self.depth + 1))
         return groups
 
     def checkpoint_state(self) -> dict:
-        return {"head": self.head.state_dict(), "last_block": self.extractor.blocks[-1].state_dict(),
-                "norm": self.extractor.norm.state_dict()}
+        state = {"head": self.head.state_dict(), "finetune": self.finetune}
+        if self.latent_norm is not None:
+            state["latent_norm"] = self.latent_norm.state_dict()
+        if self.finetune == "full":
+            state["extractor"] = self.extractor.state_dict()
+        else:
+            state["last_block"] = self.extractor.blocks[-1].state_dict()
+            state["norm"] = self.extractor.norm.state_dict()
+        return state
 
     def load_checkpoint_state(self, state: dict) -> None:
         self.head.load_state_dict(state["head"])
-        self.extractor.blocks[-1].load_state_dict(state["last_block"])
-        self.extractor.norm.load_state_dict(state["norm"])
+        if "latent_norm" in state and self.latent_norm is not None:
+            self.latent_norm.load_state_dict(state["latent_norm"])
+        if "extractor" in state:
+            self.extractor.load_state_dict(state["extractor"])
+        else:
+            self.extractor.blocks[-1].load_state_dict(state["last_block"])
+            self.extractor.norm.load_state_dict(state["norm"])

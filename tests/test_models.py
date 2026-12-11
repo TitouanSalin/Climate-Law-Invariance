@@ -181,3 +181,59 @@ def test_trained_law_skill_with_controls():
     assert skill["law_skill_hist"] > 0.5
     no_u = trained_law_skill(dyn, {"hist": z.astype(np.float32)}, ["hist"], 2, {"hist": 0.0})
     assert no_u == {}  # without stored controls the law is not evaluated
+
+
+
+def test_climax_full_finetune_analog_variables_and_layer_decay():
+    from climlaw.data.patches import tile_patches
+    from climlaw.models.climax import ClimaXFeatureExtractor, ClimaXModel
+
+    ext = ClimaXFeatureExtractor(48, patch_size=2, embed_dim=32, depth=3, num_heads=4, aggregate=True)
+    state = {}
+    for k, v in ext.state_dict().items():
+        if k.startswith("token_embeds."):
+            i, rest = k.split(".")[1], k.split(".", 2)[2]
+            state[f"token_embeds.{i}.proj.{rest}"] = v
+        elif k.startswith("var_"):
+            state[k.replace("var_", "channel_", 1)] = v
+        else:
+            state[k] = v
+    state["channel_embed"] = torch.randn(1, 48, 32)
+    state["pos_embed"] = torch.randn(1, 8, 32)
+    grid = tile_patches(20, 21, 10, 7, np.linspace(-29.7, 29.7, 20), np.arange(21) * 1.25)
+    inputs = ["tas", "huss", "hus850", "hus500", "ua850", "va850", "ua500", "va500", "zg500", "psl", "rsds",
+              "sfcWind", "tlayer850_500"]
+    mcfg = {"latent_dim": 16, "predictor": {"hidden_dim": 16, "n_hidden": 2}, "latent_norm": "hist",
+            "climax": {"num_heads": 4, "finetune": "full", "layer_decay": 0.5, "new_variables": "analog"}}
+    model = ClimaXModel(inputs, grid, 70, 2, mcfg, state=state)
+    assert model.matched == inputs  # all 13 channels, 3 of them through analog embeddings
+    x, p, u = torch.randn(4, 13, 10, 7), torch.tensor([0, 3, 5, 1]), torch.randn(4, 2)
+    out = model.losses({"x_h": x, "y_h": torch.randn(4, 70), "p_h": p, "u_h": u})
+    out["total"].backward()
+    assert model.extractor.blocks[0].attn.qkv.weight.grad is not None  # every block is trained
+    assert model.extractor.token_embeds[0].weight.grad is not None
+    groups = model.optimizer_param_groups(1.0, 0.1)
+    lrs = sorted({g["lr"] for g in groups})
+    assert lrs == [0.5 ** 4, 0.5 ** 3, 0.5 ** 2, 0.5, 1.0]  # embeddings d^(depth+1) ... head 1
+    n_params = sum(p.numel() for g in groups for p in g["params"])
+    assert n_params == sum(p.numel() for p in model.parameters() if p.requires_grad)
+    st = model.checkpoint_state()
+    assert "extractor" in st and "latent_norm" in st
+    model.load_checkpoint_state(st)
+    model.eval()
+    assert model.encode(x, p, u).shape == (4, 16)
+
+
+def test_warmup_cosine_schedule():
+    from climlaw.training.trainer import make_scheduler
+
+    opt = torch.optim.SGD([torch.nn.Parameter(torch.zeros(1))], lr=1.0)
+    sch = make_scheduler(opt, {"kind": "cosine", "warmup_epochs": 1, "min_lr_ratio": 0.1}, max_epochs=5, steps_per_epoch=10)
+    lrs = []
+    for _ in range(50):
+        lrs.append(opt.param_groups[0]["lr"])
+        opt.step()
+        sch.step()
+    assert np.isclose(lrs[0], 0.1) and np.isclose(lrs[9], 1.0)  # linear warm-up over 10 steps
+    assert lrs[10] <= 1.0 and lrs[-1] < 0.2 and all(a >= b - 1e-9 for a, b in zip(lrs[10:], lrs[11:]))
+    assert make_scheduler(opt, None, 5, 10) is None
