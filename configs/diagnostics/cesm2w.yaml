@@ -7,3 +7,13 @@ models: [noalign, marginal, swd, swdn, sindy, sindy_per_climate, sindy_param, cl
 baselines: [raw, physics]
 baseline_pca: 64
 baseline_pca_samples: 20000
+# Physical content of the latents (scripts/latent_physics.py): A1 where the climate signal lives
+# (read / free dims), A2 latent nearest neighbours late -> hist, A3 invariance of hist-fitted probes.
+latent_physics:
+  dir: latent_physics
+  periods: {hist: test, early: all, late: all, twin: all}   # hist: 2010-2014 (never trained on)
+  n_per_period: 20000
+  center: 6               # 6 x 6 cells of 1.40625 deg at the window centre ~ the 10 x 7 native target tile
+  fold_days: 30           # probe folds alternate 30-day blocks (fit and test never share a day)
+  seed: 1
+  n_anchors: 5000
