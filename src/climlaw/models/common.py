@@ -15,11 +15,17 @@ class HistFrameNorm(nn.Module):
     running statistics accumulated on historical rows only.  No learnable affine parameters.
     """
 
-    def __init__(self, dim: int, momentum: float = 0.05, eps: float = 1e-5) -> None:
+    def __init__(self, dim: int, momentum: float = 0.05, eps: float = 1e-6) -> None:
         super().__init__()
         self.momentum, self.eps = momentum, eps
         self.register_buffer("running_mean", torch.zeros(dim))
         self.register_buffer("running_var", torch.ones(dim))
+
+    def _denominator(self, var: torch.Tensor) -> torch.Tensor:
+        # Floor *relative* to the mean variance: the normalisation stays exactly scale-invariant, so shrinking
+        # the raw latent cannot reduce an alignment loss computed on the normalised latent (an absolute eps of
+        # 1e-5 reopened that shortcut once the raw variance fell below it).
+        return torch.sqrt(var + self.eps * var.mean().detach() + 1e-30)
 
     def forward(self, z: torch.Tensor, n_ref: int | None = None) -> torch.Tensor:
         if self.training and n_ref:
@@ -30,7 +36,7 @@ class HistFrameNorm(nn.Module):
                 self.running_var.lerp_(var.detach(), self.momentum)
         else:
             mean, var = self.running_mean, self.running_var
-        return (z - mean) / torch.sqrt(var + self.eps)
+        return (z - mean) / self._denominator(var)
 
 
 class OutputBounds:

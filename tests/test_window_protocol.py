@@ -43,7 +43,11 @@ def test_hist_frame_norm_standardises_hist_rows_only():
     assert torch.allclose(out[:512].std(0, unbiased=False), torch.ones(3), atol=1e-3)
     assert out[512:].mean() > 2.0  # the warm climate keeps its shift
     norm.eval()
-    assert torch.allclose(norm(hist[:4]), (hist[:4] - norm.running_mean) / torch.sqrt(norm.running_var + norm.eps))
+    assert torch.allclose(norm(hist[:4]), (hist[:4] - norm.running_mean) / norm._denominator(norm.running_var))
+    # exact scale invariance in training mode, even for a nearly collapsed raw latent (no shrinkage shortcut)
+    norm.train()
+    z = torch.cat([hist, warm])
+    assert torch.allclose(norm(z, n_ref=512), norm(z * 1e-6, n_ref=512), atol=1e-4)
 
 
 def test_window_pipeline_end_to_end(tmp_path):
