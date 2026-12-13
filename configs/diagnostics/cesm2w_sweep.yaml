@@ -1,0 +1,7 @@
+# Alignment-weight sweep of CERA-marginal on the window protocol: lambda_align 0 (noalign), 1e-4, 1e-3,
+# 1e-2, 1e-1, 0.45 (marginal).  Same diagnostics as cesm2w (D1-D3 + latent physics), no baselines.
+inherit: [cesm2w.yaml]
+models: [noalign, marginal_la1e-4, marginal_la1e-3, marginal_la1e-2, marginal_la1e-1, marginal]
+baselines: []
+latent_physics:
+  dir: latent_physics_sweep

@@ -1,0 +1,6 @@
+# Alignment-weight sweep (window protocol): CERA-marginal with lambda_align = 0.1
+# (0 = noalign.yaml, 0.45 = marginal.yaml; ~1e-4 is the regime of the original CERA paper).
+inherit: [marginal.yaml]
+name: marginal_la1e-1
+model:
+  loss: {lambda_pred: 0.1, lambda_align: 0.1}
