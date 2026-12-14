@@ -40,84 +40,103 @@ def _pendulum_orbit(E: float, rng, n: int = 700, noise: float = 0.03) -> np.ndar
     return pts + noise * rng.standard_normal(pts.shape)
 
 
-def _box(ax, xy, w, h, text, face, edge, color=INK, size=6.6, weight="normal"):
+def _box(ax, xy, w, h, text, face, edge, color=INK, size=7.3, weight="normal"):
     from matplotlib.patches import FancyBboxPatch
 
-    ax.add_patch(FancyBboxPatch(xy, w, h, boxstyle="round,pad=0.012,rounding_size=0.02", facecolor=face,
-                                edgecolor=edge, linewidth=0.8))
-    ax.text(xy[0] + w / 2, xy[1] + h / 2, text, ha="center", va="center", fontsize=size, color=color,
-            weight=weight, linespacing=1.25)
+    # clip_on=False: the rounded padding may extend slightly beyond the axes without being cut
+    ax.add_patch(FancyBboxPatch(xy, w, h, boxstyle="round,pad=0.008,rounding_size=0.018", facecolor=face,
+                                edgecolor=edge, linewidth=0.8, clip_on=False))
+    # lines are placed one by one: with text.usetex, matplotlib ignores ``linespacing`` for multi-line text
+    lines = text.split("\n")
+    height_pt = ax.get_position().height * ax.figure.get_figheight() * 72.0
+    step = 1.45 * size / height_pt  # baseline-to-baseline distance in axes units
+    for i, line in enumerate(lines):
+        y = xy[1] + h / 2 + ((len(lines) - 1) / 2 - i) * step
+        ax.text(xy[0] + w / 2, y, line, ha="center", va="center", fontsize=size, color=color, weight=weight,
+                clip_on=False)
 
 
 def _arrow(ax, a, b, color=INK2):
     ax.annotate("", xy=b, xytext=a, arrowprops=dict(arrowstyle="-|>", color=color, linewidth=0.8,
-                                                     shrinkA=0, shrinkB=0, mutation_scale=7))
+                                                     shrinkA=0, shrinkB=0, mutation_scale=7), annotation_clip=False)
+
+
+def _latex_rc() -> dict:
+    """Times text and math through LaTeX (same fonts as the CVPR body text); falls back to STIX."""
+    import shutil
+
+    if shutil.which("latex"):
+        return {"text.usetex": True, "font.family": "serif",
+                "text.latex.preamble": r"\usepackage{newtxtext}\usepackage{newtxmath}"}
+    return {"font.family": "STIXGeneral", "mathtext.fontset": "stix"}
 
 
 def fig_overview(out_dir: str | Path, name: str = "fig1_overview") -> list[Path]:
     import matplotlib.pyplot as plt
 
     apply_style()
-    fig = plt.figure(figsize=(FULL_W, 1.9))
-    # (a) architecture: z_r on top (decoder only), z_a at the bottom (predictor + invariance term)
-    ax = fig.add_axes([0.005, 0.0, 0.47, 1.0])
-    ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.axis("off")
-    ax.text(0.0, 0.985, "(a) One model family", fontsize=7.5, color=INK2, va="top")
-    _box(ax, (0.01, 0.62), 0.22, 0.15, "Historical climate\n$x$ and labels $y$", "#e6f0fb", BLUE, size=6.2)
-    _box(ax, (0.01, 0.38), 0.22, 0.15, "Warm climate\n$x$ only", "#fdece4", ORANGE, size=6.2)
-    _box(ax, (0.30, 0.42), 0.12, 0.32, "Encoder\n$E$", INK, INK, color=SURFACE, size=6.8)
-    _box(ax, (0.49, 0.60), 0.075, 0.17, "$z_r$", "#f1f1ee", MUTED, size=7.5)
-    _box(ax, (0.49, 0.39), 0.075, 0.19, "$z_a$", "#e3f5ee", GREEN, size=7.5)
-    _box(ax, (0.65, 0.62), 0.32, 0.14, "Decoder $D \\to \\hat x$\n(both climates)", SURFACE, AXIS, size=6.2)
-    _box(ax, (0.65, 0.39), 0.32, 0.14, "Predictor $g \\to \\hat y$\n(historical labels only)", SURFACE, AXIS,
-         size=6.2)
-    _arrow(ax, (0.23, 0.695), (0.30, 0.64)); _arrow(ax, (0.23, 0.455), (0.30, 0.52))
-    _arrow(ax, (0.42, 0.58), (0.49, 0.58))
-    _arrow(ax, (0.565, 0.685), (0.65, 0.69)); _arrow(ax, (0.565, 0.52), (0.65, 0.645))
-    _arrow(ax, (0.565, 0.46), (0.65, 0.46))
-    _arrow(ax, (0.5275, 0.39), (0.5275, 0.27), color=GREEN)
-    _box(ax, (0.02, 0.02), 0.95, 0.24,
-         "Invariance term on $z_a$ (the only difference between the variants)\n"
-         "distribution alignment: $p_h(z_a) \\approx p_w(z_a)$  (marginal, SWD, SWDN)\n"
-         "law alignment (ours): $\\Delta z_a \\approx \\Theta(z_a)\\,\\Xi$, with $\\Xi$ shared by both climates",
-         "#e3f5ee", GREEN, size=6.1)
-    # (b) pushforward illustration
-    rng = np.random.default_rng(3)
-    hist, warm = _pendulum_orbit(0.32, rng), _pendulum_orbit(1.25, rng)
-    warm_aligned = _pendulum_orbit(0.32, rng)
-    titles = ["Two climates", "Align distributions", "Align laws"]
-    x0, w, gap = 0.505, 0.155, 0.012
-    for k, title in enumerate(titles):
-        axp = fig.add_axes([x0 + k * (w + gap), 0.32, w, 0.50])
-        axp.set_xlim(-2.3, 2.3); axp.set_ylim(-1.9, 1.9); axp.set_xticks([]); axp.set_yticks([])
-        for s in axp.spines.values():
-            s.set_visible(False)
-        if k == 2:
-            q, p = np.meshgrid(np.linspace(-2.3, 2.3, 40), np.linspace(-1.9, 1.9, 40))
-            axp.streamplot(q, p, p, -np.sin(q), color="#c9d3dc", linewidth=0.5, density=0.8, arrowsize=0.5)
-        other = warm_aligned if k == 1 else warm
-        axp.scatter(other[:, 0], other[:, 1], s=0.6, color=ORANGE, alpha=0.6, linewidths=0, rasterized=True)
-        axp.scatter(hist[:, 0], hist[:, 1], s=0.6, color=BLUE, alpha=0.6, linewidths=0, rasterized=True)
-        axp.set_title(title, fontsize=7, color=GREEN if k == 2 else INK2, pad=2)
-        axd = fig.add_axes([x0 + k * (w + gap), 0.12, w, 0.17])
-        xs = np.linspace(-0.2, 2.0, 300)
-        gb = np.exp(-0.5 * ((xs - 0.5) / 0.16) ** 2)
-        go = np.exp(-0.5 * ((xs - (0.5 if k == 1 else 1.3)) / 0.16) ** 2)
-        axd.fill_between(xs, gb, color=BLUE, alpha=0.25, linewidth=0); axd.plot(xs, gb, color=BLUE, linewidth=1.0)
-        axd.plot(xs, go, color=ORANGE, linewidth=1.0, linestyle=(0, (3, 2)) if k == 1 else "-")
-        if k != 1:
-            axd.fill_between(xs, go, color=ORANGE, alpha=0.25, linewidth=0)
-        axd.axhline(0, color=GRID, linewidth=0.8)
-        axd.set_xlim(-0.2, 2.0); axd.set_ylim(0, 1.15); axd.set_xticks([]); axd.set_yticks([])
-        for s in axd.spines.values():
-            s.set_visible(False)
-        axd.text(0.5, -0.32, ["$\\hat y$ differs", "same $\\hat y$: $\\Delta\\hat y = 0$", "$\\hat y$ differs"][k],
-                 transform=axd.transAxes, ha="center", va="top", fontsize=6.3, color=INK2)
-    fig.text(0.505, 0.985, "(b) What the predictor can see", fontsize=7.5, color=INK2, va="top")
-    fig.text(0.90, 0.985, "historical", fontsize=6.3, color=BLUE, va="top", ha="right")
-    fig.text(0.985, 0.985, "warm", fontsize=6.3, color=ORANGE, va="top", ha="right")
-    paths = _save(fig, Path(out_dir), name)
-    plt.close(fig)
+    with plt.rc_context(_latex_rc()):
+        fig = plt.figure(figsize=(FULL_W, 2.0))
+        # (a) architecture: z_r on top (decoder only), z_a at the bottom (predictor + invariance term)
+        ax = fig.add_axes([0.012, 0.03, 0.475, 0.94])
+        ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.axis("off")
+        ax.text(0.0, 1.0, "(a) One model family", fontsize=8.5, color=INK2, va="top")
+        _box(ax, (0.0, 0.60), 0.25, 0.17, "Historical climate\ninputs $x$, labels $y$", "#e6f0fb", BLUE)
+        _box(ax, (0.0, 0.35), 0.25, 0.17, "Warm climate\ninputs $x$ only", "#fdece4", ORANGE)
+        _box(ax, (0.295, 0.39), 0.13, 0.34, "Encoder\n$E$", INK, INK, color=SURFACE, size=7.8)
+        _box(ax, (0.47, 0.58), 0.07, 0.18, "$z_r$", "#f1f1ee", MUTED, size=8.5)
+        _box(ax, (0.47, 0.36), 0.07, 0.20, "$z_a$", "#e3f5ee", GREEN, size=8.5)
+        _box(ax, (0.60, 0.60), 0.395, 0.16, "Decoder $D \\rightarrow \\hat x$\n(both climates)", SURFACE, AXIS)
+        _box(ax, (0.60, 0.36), 0.395, 0.16, "Predictor $g \\rightarrow \\hat y$\n(historical labels only)", SURFACE,
+             AXIS)
+        _arrow(ax, (0.25, 0.685), (0.295, 0.63)); _arrow(ax, (0.25, 0.435), (0.295, 0.49))
+        _arrow(ax, (0.425, 0.56), (0.47, 0.56))
+        _arrow(ax, (0.54, 0.67), (0.60, 0.68)); _arrow(ax, (0.54, 0.50), (0.60, 0.635))
+        _arrow(ax, (0.54, 0.44), (0.60, 0.44))
+        _arrow(ax, (0.505, 0.36), (0.505, 0.265), color=GREEN)
+        _box(ax, (0.0, 0.0), 0.995, 0.255,
+             "Invariance term on $z_a$, the only difference between the variants\n"
+             "distribution alignment: $p_h(z_a) \\approx p_w(z_a)$ (marginal, SWD, SWDN)\n"
+             "law alignment (ours): $\\Delta z_a \\approx \\Theta(z_a)\\,\\Xi$, with one $\\Xi$ for both climates",
+             "#e3f5ee", GREEN, size=7.0)
+        # (b) pushforward illustration
+        rng = np.random.default_rng(3)
+        hist, warm = _pendulum_orbit(0.32, rng), _pendulum_orbit(1.25, rng)
+        warm_aligned = _pendulum_orbit(0.32, rng)
+        titles = ["Two climates", "Align distributions", "Align laws"]
+        x0, w, gap = 0.52, 0.150, 0.012
+        for k, title in enumerate(titles):
+            axp = fig.add_axes([x0 + k * (w + gap), 0.33, w, 0.48])
+            axp.set_xlim(-2.3, 2.3); axp.set_ylim(-1.9, 1.9); axp.set_xticks([]); axp.set_yticks([])
+            for s in axp.spines.values():
+                s.set_visible(False)
+            if k == 2:
+                q, p = np.meshgrid(np.linspace(-2.3, 2.3, 40), np.linspace(-1.9, 1.9, 40))
+                axp.streamplot(q, p, p, -np.sin(q), color="#c9d3dc", linewidth=0.5, density=0.8, arrowsize=0.5)
+            other = warm_aligned if k == 1 else warm
+            axp.scatter(other[:, 0], other[:, 1], s=0.6, color=ORANGE, alpha=0.6, linewidths=0, rasterized=True)
+            axp.scatter(hist[:, 0], hist[:, 1], s=0.6, color=BLUE, alpha=0.6, linewidths=0, rasterized=True)
+            axp.set_title(title, fontsize=8, color=GREEN if k == 2 else INK2, pad=2)
+            axd = fig.add_axes([x0 + k * (w + gap), 0.13, w, 0.16])
+            xs = np.linspace(-0.2, 2.0, 300)
+            gb = np.exp(-0.5 * ((xs - 0.5) / 0.16) ** 2)
+            go = np.exp(-0.5 * ((xs - (0.5 if k == 1 else 1.3)) / 0.16) ** 2)
+            axd.fill_between(xs, gb, color=BLUE, alpha=0.25, linewidth=0)
+            axd.plot(xs, gb, color=BLUE, linewidth=1.0)
+            axd.plot(xs, go, color=ORANGE, linewidth=1.0, linestyle=(0, (3, 2)) if k == 1 else "-")
+            if k != 1:
+                axd.fill_between(xs, go, color=ORANGE, alpha=0.25, linewidth=0)
+            axd.axhline(0, color=GRID, linewidth=0.8)
+            axd.set_xlim(-0.2, 2.0); axd.set_ylim(0, 1.15); axd.set_xticks([]); axd.set_yticks([])
+            for s in axd.spines.values():
+                s.set_visible(False)
+            axd.text(0.5, -0.30, ["$\\hat y$ differs", "same $\\hat y$: $\\Delta\\hat y = 0$", "$\\hat y$ differs"][k],
+                     transform=axd.transAxes, ha="center", va="top", fontsize=7.3, color=INK2)
+        fig.text(0.52, 0.985, "(b) What the predictor can see", fontsize=8.5, color=INK2, va="top")
+        fig.text(0.915, 0.985, "historical", fontsize=7.3, color=BLUE, va="top", ha="right")
+        fig.text(0.99, 0.985, "warm", fontsize=7.3, color=ORANGE, va="top", ha="right")
+        paths = _save(fig, Path(out_dir), name)
+        plt.close(fig)
     return paths
 
 
