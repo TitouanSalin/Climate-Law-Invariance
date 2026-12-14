@@ -20,7 +20,8 @@ import pandas as pd
 
 from ..utils import ensure_dir, save_json
 
-_NAME = re.compile(r"^(?P<base>[a-z_]+?)(?:_la(?P<la>[0-9.]+))?(?:_ld(?P<ld>[0-9.]+))?(?:_t(?P<t>[0-9.]+))?"
+_NUM = r"[0-9.]+(?:e[-+]?[0-9]+)?"  # decimal or scientific notation (e.g. 0.25, 1e-4)
+_NAME = re.compile(rf"^(?P<base>[a-z_]+?)(?:_la(?P<la>{_NUM}))?(?:_ld(?P<ld>{_NUM}))?(?:_t(?P<t>{_NUM}))?"
                    r"(?:_d(?P<d>[0-9]+))?$")
 
 L96_ALIGN_LAMBDAS = (0.1, 0.25, 0.45, 0.65, 0.85)
