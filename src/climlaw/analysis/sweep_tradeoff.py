@@ -53,6 +53,7 @@ def _lambda_label(lam: float) -> str:
 
 
 def figure(df: pd.DataFrame, out_dir: str | Path, name: str = "fig_sweep_tradeoff", quantile_label: str = "q99.9",
+           height: float = 2.5,
            ood_label: str = "2071-2100") -> list[Path]:
     import matplotlib.pyplot as plt
 
@@ -65,7 +66,7 @@ def figure(df: pd.DataFrame, out_dir: str | Path, name: str = "fig_sweep_tradeof
     stats["r2_se"] = g["r2_ood"].std().to_numpy() / np.sqrt(n)  # standard error of the mean over seeds
     stats["sig_se"] = g["signal"].std().to_numpy() / np.sqrt(n)
     has_probe = "shift_read" in df and df["shift_read"].notna().any()
-    fig, axes = plt.subplots(1, 2 if has_probe else 1, figsize=(FULL_W if has_probe else FULL_W / 2, 2.5),
+    fig, axes = plt.subplots(1, 2 if has_probe else 1, figsize=(FULL_W if has_probe else FULL_W / 2, height),
                              gridspec_kw={"width_ratios": [1.35, 1]} if has_probe else None, squeeze=False)
     ax = axes[0, 0]
     color = lambda lam: FAMILY_COLORS["none"] if lam == 0 else FAMILY_COLORS["distribution"]  # noqa: E731
@@ -82,7 +83,7 @@ def figure(df: pd.DataFrame, out_dir: str | Path, name: str = "fig_sweep_tradeof
         dx, ha = (6, "left") if i % 2 == 0 else (-6, "right")
         ax.annotate(label, (row["sig"], row["r2"]), xytext=(dx, 5 if i % 2 == 0 else -9), textcoords="offset points",
                     fontsize=6.5, color=INK2, ha=ha)
-    ax.set_xlabel(f"Extreme-precipitation signal kept ({quantile_label} ratio, 1 = true change)")
+    ax.set_xlabel(f"Signal kept ({quantile_label} ratio, 1 = true change)")
     ax.set_ylabel(f"R² {ood_label}")
     ax.set_title("(a) What R² rewards vs what it hides", loc="left", color=INK2)
     ax.margins(x=0.12, y=0.18)
@@ -107,7 +108,7 @@ def figure(df: pd.DataFrame, out_dir: str | Path, name: str = "fig_sweep_tradeof
         ax2.set_ylim(-0.08, top + 0.32)
         ax2.set_xticks(range(len(lams)), [_lambda_label(lam) for lam in lams])
         ax2.set_xlabel("Alignment weight λ")
-        ax2.set_ylabel("Share of the warming read by a linear probe")
+        ax2.set_ylabel("Share of the warming recovered")
         ax2.axhline(1.0, color=MUTED, linewidth=0.6, zorder=1)
         ax2.axhline(0.0, color=MUTED, linewidth=0.6, zorder=1)
         ax2.set_title("(b) Where the warming goes", loc="left", color=INK2)

@@ -122,7 +122,8 @@ def run(samples_path: str | Path, present=("hist", "twin"), future=("late",), qs
     return pd.DataFrame(rows), bins
 
 
-def figure(summary: pd.DataFrame, bins: pd.DataFrame, out_dir: str | Path, name: str = "apparent_scaling") -> list[Path]:
+def figure(summary: pd.DataFrame, bins: pd.DataFrame, out_dir: str | Path, name: str = "apparent_scaling",
+           height: float = 2.4) -> list[Path]:
     """Two panels (across tiles and seasons / within tile and season): binned quantiles of the present
     climate (solid, markers) and the climate-change scaling drawn through the middle bin (dashed)."""
     import matplotlib.pyplot as plt
@@ -134,7 +135,7 @@ def figure(summary: pd.DataFrame, bins: pd.DataFrame, out_dir: str | Path, name:
     colors = {0.99: "#257de0", 0.999: "#f47230"}  # validated categorical pair (light mode), direct labels
     qs = sorted(summary["quantile"].unique())
     cc = summary[summary.kind == "climate_change"].set_index("quantile")["pct_per_K"]
-    fig, axes = plt.subplots(1, 2, figsize=(FULL_W, 2.4), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(FULL_W, height), sharey=True)
     titles = {"across": "(a) Across tiles and seasons", "within": "(b) Within tile and season"}
     xlabels = {"across": "Tile surface temperature (K)", "within": "Temperature anomaly (K)"}
     for ax, kind in zip(axes, ("across", "within")):
