@@ -197,47 +197,50 @@ def fig_latent(a1_csv: str | Path, a3_csv: str | Path, out_dir: str | Path, targ
     a1, a3 = a1[a1["target"] == target], a3[(a3["target"] == target) & (a3["space"] == "read")]
     models = [m for m in ["noalign", "marginal", "swd", "swdn", "sindy", "sindy_per_climate", "sindy_param",
                           "mlp", "climax", "raw"] if m in set(a1["name"])]
-    ypos = np.arange(len(models))[::-1]
-    fig, axes = plt.subplots(1, 2, figsize=(FULL_W, 2.15), sharey=True)
-    bh = 0.36
-    for k, m in enumerate(models):
-        label, color = REPORT_NAMES[m]
-        y = ypos[k]
-        read = a1[(a1["name"] == m) & (a1["space"] == "read")]["shift_capture"]
-        free = a1[(a1["name"] == m) & (a1["space"] == "free")]["shift_capture"]
-        axes[0].barh(y + bh / 2, read.mean(), height=bh, color=color, zorder=2)
-        axes[0].scatter(read, np.full(len(read), y + bh / 2), s=4, color=INK, zorder=3, linewidths=0)
-        if len(free):
-            axes[0].barh(y - bh / 2, free.mean(), height=bh, color=color, alpha=0.35, zorder=2)
-            axes[0].scatter(free, np.full(len(free), y - bh / 2), s=4, color=INK, zorder=3, linewidths=0)
-        g = a3[a3["name"] == m]
-        axes[1].barh(y + bh / 2, g["r2_transfer_late"].mean(), height=bh, color=color, zorder=2)
-        axes[1].barh(y - bh / 2, g["r2_anom_transfer_late"].mean(), height=bh, color=color, alpha=0.35, zorder=2)
-        axes[1].scatter(g["r2_transfer_late"], np.full(len(g), y + bh / 2), s=4, color=INK, zorder=3, linewidths=0)
-        axes[1].scatter(g["r2_anom_transfer_late"], np.full(len(g), y - bh / 2), s=4, color=INK, zorder=3,
-                        linewidths=0)
-    axes[0].set_yticks(ypos, [REPORT_NAMES[m][0] for m in models])
-    axes[0].axvline(1.0, color=MUTED, linewidth=0.7, zorder=1)
-    axes[0].axvline(0.0, color=AXIS, linewidth=0.7, zorder=1)
-    axes[1].axvline(0.0, color=AXIS, linewidth=0.7, zorder=1)
-    axes[0].set_xlabel("share of the warming recovered by a linear probe")
-    axes[1].set_xlabel("R² in 2071–2100 of a probe fitted on 2010–2014")
-    axes[0].set_title("(a) Where the warming is stored", loc="left", color=INK2)
-    axes[1].set_title("(b) Absolute values vs. anomalies", loc="left", color=INK2)
-    from matplotlib.patches import Patch
-    axes[0].legend(handles=[Patch(color=MUTED), Patch(color=MUTED, alpha=0.35)],
-                   labels=["dims read by the predictor", "free dims"], loc="upper center",
-                   bbox_to_anchor=(0.5, -0.24), ncol=2, fontsize=6.3)
-    axes[1].legend(handles=[Patch(color=MUTED), Patch(color=MUTED, alpha=0.35)],
-                   labels=["absolute values", "anomalies"], loc="upper center",
-                   bbox_to_anchor=(0.5, -0.24), ncol=2, fontsize=6.3)
-    axes[0].set_xlim(-0.05, 1.35)
-    lo = float(np.floor(min(a3["r2_transfer_late"].min(), 0) * 10) / 10)
-    axes[1].set_xlim(lo - 0.05, 1.0)
-    axes[0].grid(axis="y", visible=False); axes[1].grid(axis="y", visible=False)
-    fig.subplots_adjust(wspace=0.12, left=0.14, bottom=0.30)
-    paths = _save(fig, Path(out_dir), name)
-    plt.close(fig)
+    with plt.rc_context(_latex_rc()):  # same Times fonts as the paper and Figs. 1-2
+        ypos = np.arange(len(models))[::-1]
+        fig, axes = plt.subplots(1, 2, figsize=(FULL_W, 2.02), sharey=True)
+        bh = 0.36
+        for k, m in enumerate(models):
+            label, color = REPORT_NAMES[m]
+            y = ypos[k]
+            read = a1[(a1["name"] == m) & (a1["space"] == "read")]["shift_capture"]
+            free = a1[(a1["name"] == m) & (a1["space"] == "free")]["shift_capture"]
+            axes[0].barh(y + bh / 2, read.mean(), height=bh, color=color, zorder=2)
+            axes[0].scatter(read, np.full(len(read), y + bh / 2), s=4, color=INK, zorder=3, linewidths=0)
+            if len(free):
+                axes[0].barh(y - bh / 2, free.mean(), height=bh, color=color, alpha=0.35, zorder=2)
+                axes[0].scatter(free, np.full(len(free), y - bh / 2), s=4, color=INK, zorder=3, linewidths=0)
+            g = a3[a3["name"] == m]
+            axes[1].barh(y + bh / 2, g["r2_transfer_late"].mean(), height=bh, color=color, zorder=2)
+            axes[1].barh(y - bh / 2, g["r2_anom_transfer_late"].mean(), height=bh, color=color, alpha=0.35, zorder=2)
+            axes[1].scatter(g["r2_transfer_late"], np.full(len(g), y + bh / 2), s=4, color=INK, zorder=3, linewidths=0)
+            axes[1].scatter(g["r2_anom_transfer_late"], np.full(len(g), y - bh / 2), s=4, color=INK, zorder=3,
+                            linewidths=0)
+        axes[0].set_yticks(ypos, [REPORT_NAMES[m][0] for m in models], fontsize=7.8)
+        for ax in axes:
+            ax.tick_params(axis="x", labelsize=7.5)
+        axes[0].axvline(1.0, color=MUTED, linewidth=0.7, zorder=1)
+        axes[0].axvline(0.0, color=AXIS, linewidth=0.7, zorder=1)
+        axes[1].axvline(0.0, color=AXIS, linewidth=0.7, zorder=1)
+        axes[0].set_xlabel("share of the warming recovered by a linear probe", fontsize=8)
+        axes[1].set_xlabel("$R^2$ in 2071--2100 of a probe fitted on 2010--2014", fontsize=8)
+        axes[0].set_title("(a) Where the warming is stored", loc="left", color=INK2, fontsize=8.5)
+        axes[1].set_title("(b) Absolute values vs. anomalies", loc="left", color=INK2, fontsize=8.5)
+        from matplotlib.patches import Patch
+        axes[0].legend(handles=[Patch(color=MUTED), Patch(color=MUTED, alpha=0.35)],
+                       labels=["dims read by the predictor", "free dims"], loc="upper center",
+                       bbox_to_anchor=(0.5, -0.27), ncol=2, fontsize=7.6)
+        axes[1].legend(handles=[Patch(color=MUTED), Patch(color=MUTED, alpha=0.35)],
+                       labels=["absolute values", "anomalies"], loc="upper center",
+                       bbox_to_anchor=(0.5, -0.27), ncol=2, fontsize=7.6)
+        axes[0].set_xlim(-0.05, 1.35)
+        lo = float(np.floor(min(a3["r2_transfer_late"].min(), 0) * 10) / 10)
+        axes[1].set_xlim(lo - 0.05, 1.0)
+        axes[0].grid(axis="y", visible=False); axes[1].grid(axis="y", visible=False)
+        fig.subplots_adjust(wspace=0.12, left=0.14, bottom=0.30)
+        paths = _save(fig, Path(out_dir), name)
+        plt.close(fig)
     return paths
 
 
