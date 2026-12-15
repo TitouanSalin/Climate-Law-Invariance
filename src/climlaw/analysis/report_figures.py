@@ -147,31 +147,40 @@ def fig_l96_sweep(sweep_csv: str | Path, sindy_csv: str | Path, sindy_name: str,
     test at F = 16); NoAlign is the lambda = 0 point and the selected CERA-SINDy is a dashed reference."""
     import matplotlib.pyplot as plt
 
+    from .sweep import parse_name
+
     apply_style()
     s = pd.read_csv(sweep_csv)
     sindy = pd.read_csv(sindy_csv).set_index("name").loc[sindy_name]
+    lam_law = parse_name(sindy_name)["lambda_dyn"]
     ref = s.set_index("name").loc["noalign"]
-    panels = [("signal_ratio_q99", "Signal kept (q99 ratio)"), ("r2_ood", "R² at F = 16"),
+    panels = [("signal_ratio_q99", "Signal kept ($q_{99}$ ratio)"), ("r2_ood", "$R^2$ at $F = 16$"),
               ("transfer_ratio_late", "Law transfer ratio (D2)")]
-    markers = {"marginal": ("o", "CERA-Marginal"), "swd": ("s", "CERA-SWD"), "swdn": ("^", "CERA-SWDN")}
-    fig, axes = plt.subplots(1, 3, figsize=(FULL_W, 1.6))
-    for ax, (col, title) in zip(axes, panels):
-        for base, (mk, label) in markers.items():
-            sub = s[(s["base"] == base) & s["lambda_align"].notna()].sort_values("lambda_align")
-            x = np.r_[0.0, sub["lambda_align"].to_numpy()]
-            y = np.r_[ref[col], sub[col].to_numpy()]
-            ax.plot(x, y, color=BLUE, marker=mk, markersize=3.6, linewidth=1.2, label=label, zorder=3)
-        ax.scatter([0], [ref[col]], s=30, color=GREEN, edgecolors=SURFACE, linewidths=0.8, zorder=4,
-                   label="NoAlign (λ = 0)")
-        ax.axhline(sindy[col], color=ORANGE, linestyle=(0, (4, 3)), linewidth=1.2, label="CERA-SINDy", zorder=2)
-        ax.set_title(title, loc="left", color=INK2)
-        ax.set_xlabel("alignment weight λ")
-    axes[0].set_ylim(0.2, 1.05)
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=5, bbox_to_anchor=(0.5, -0.1), fontsize=6.6)
-    fig.subplots_adjust(wspace=0.32, bottom=0.27)
-    paths = _save(fig, Path(out_dir), name)
-    plt.close(fig)
+    # one colour per alignment loss (validated set: normal-vision separation >= 15 with the SINDy orange)
+    variants = {"marginal": ("#257de0", "CERA-Marginal"), "swd": ("#d6458a", "CERA-SWD"),
+                "swdn": ("#00b894", "CERA-SWDN")}
+    with plt.rc_context(_latex_rc()):
+        fig, axes = plt.subplots(1, 3, figsize=(FULL_W, 1.65))
+        for ax, (col, title) in zip(axes, panels):
+            for base, (color, label) in variants.items():
+                sub = s[(s["base"] == base) & s["lambda_align"].notna()].sort_values("lambda_align")
+                x = np.r_[0.0, sub["lambda_align"].to_numpy()]
+                y = np.r_[ref[col], sub[col].to_numpy()]
+                ax.plot(x, y, color=color, marker="o", markersize=3.4, linewidth=1.3, label=label, zorder=3)
+            ax.scatter([0], [ref[col]], s=26, color=INK, edgecolors=SURFACE, linewidths=0.8, zorder=4,
+                       label="NoAlign ($\\lambda_a = 0$)")
+            ax.axhline(sindy[col], color=ORANGE, linestyle=(0, (4, 3)), linewidth=1.3,
+                       label=f"CERA-SINDy ($\\lambda_{{\\mathrm{{law}}}} = {lam_law:g}$)", zorder=2)
+            ax.set_title(title, loc="left", color=INK2, fontsize=8.5)
+            ax.set_xlabel("alignment weight $\\lambda_a$", fontsize=8)
+            ax.tick_params(labelsize=7.5)
+        axes[0].set_ylim(0.2, 1.05)
+        handles, labels = axes[0].get_legend_handles_labels()
+        fig.legend(handles, labels, loc="lower center", ncol=5, bbox_to_anchor=(0.5, -0.11), fontsize=7.8,
+                   handlelength=2.2, columnspacing=1.6)
+        fig.subplots_adjust(wspace=0.3, bottom=0.28)
+        paths = _save(fig, Path(out_dir), name)
+        plt.close(fig)
     return paths
 
 
