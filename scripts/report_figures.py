@@ -47,7 +47,8 @@ def main() -> None:
                                     runs, "cesm2w", CESM2_SWEEP)
     sweep_tradeoff.figure(df, figs, name="fig4_tradeoff", height=2.01, latex=True)
     app = ces / "apparent_scaling" / "v1"
-    apparent_scaling.figure(pd.read_csv(app / "summary.csv"), pd.read_csv(app / "bins.csv"), figs, name="fig5_scaling", height=1.85)
+    apparent_scaling.figure_column(pd.read_csv(app / "summary.csv"), pd.read_csv(app / "bins.csv"), figs,
+                                   name="fig5_scaling")
     report_figures.table_l96(l96 / "l96_two" / "v1", tabs / "tab1_l96.tex")
     report_figures.table_cesm2(ces / "v3b" / "stats" / "seed_summary.csv", tabs / "tab2_cesm2.tex")
     log.info("Report figures in %s, tables in %s", figs, tabs)

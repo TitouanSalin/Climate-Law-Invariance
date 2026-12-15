@@ -166,3 +166,54 @@ def figure(summary: pd.DataFrame, bins: pd.DataFrame, out_dir: str | Path, name:
     paths = _save(fig, Path(out_dir), name)
     plt.close(fig)
     return paths
+
+
+def figure_column(summary: pd.DataFrame, bins: pd.DataFrame, out_dir: str | Path, name: str = "apparent_scaling_column",
+                  kind: str = "across", height: float = 2.15) -> list[Path]:
+    """One-column version of ``figure`` with a single panel (``kind``), rendered with the paper fonts."""
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import FixedLocator, FormatStrFormatter, NullLocator
+
+    from .figures import COLUMN_W, INK2, MUTED, _save, apply_style
+    from .report_figures import _latex_rc
+
+    apply_style()
+    colors = {0.99: "#257de0", 0.999: "#f47230"}
+    names = {0.99: "99th percentile", 0.999: "99.9th percentile"}
+    # slopes written in the empty corners: upper left for q99.9, lower right for q99 (axes coordinates)
+    corner = {0.999: (0.04, 0.93), 0.99: (0.56, 0.25)}
+    dark = {0.99: "#1a5fb4", 0.999: "#c2500f"}  # darker steps of the same hues, for small text
+    xlabel = {"across": "Tile surface temperature (K)", "within": "Temperature anomaly (K)"}[kind]
+    cc = summary[summary.kind == "climate_change"].set_index("quantile")["pct_per_K"]
+    app = summary[summary.kind == kind].set_index("quantile")["pct_per_K"]
+    b = bins[bins.kind == kind].sort_values("x_mean")
+    x = b["x_mean"].to_numpy()
+    with plt.rc_context(_latex_rc()):
+        pct = "\\%" if plt.rcParams["text.usetex"] else "%"
+        fig, ax = plt.subplots(figsize=(COLUMN_W, height))
+        for q in sorted(app.index):
+            y = b[f"q{q:g}"].to_numpy()
+            ax.plot(x, y, color=colors[q], marker="o", markersize=3.6, linewidth=1.4, zorder=3)
+            mid = len(x) // 2
+            ax.plot(x, y[mid] * (1.0 + cc[q] / 100.0) ** (x - x[mid]), color=colors[q], linestyle=(0, (4, 3)),
+                    linewidth=1.2, zorder=2)
+            cx, cy = corner[q]
+            for i, line in enumerate((names[q], f"present: $+{app[q]:.1f}$ {pct}/K",
+                                      f"climate change: $+{cc[q]:.1f}$ {pct}/K")):
+                ax.text(cx, cy - 0.085 * i, line, transform=ax.transAxes, fontsize=7.2, color=dark[q] if i == 0 else INK2,
+                        va="center", ha="left")
+        ax.set_yscale("log")
+        ax.yaxis.set_major_locator(FixedLocator([20, 30, 40, 60, 80, 100]))
+        ax.yaxis.set_major_formatter(FormatStrFormatter("%g"))
+        ax.yaxis.set_minor_locator(NullLocator())
+        ax.tick_params(labelsize=7.5)
+        ax.set_xlabel(xlabel, fontsize=8)
+        ax.set_ylabel("Precipitation quantile (mm/day)", fontsize=8)
+        ax.margins(x=0.04, y=0.08)
+        handles = [ax.plot([], [], color=MUTED, marker="o", markersize=3.6, linewidth=1.4)[0],
+                   ax.plot([], [], color=MUTED, linestyle=(0, (4, 3)), linewidth=1.2)[0]]
+        ax.legend(handles, ["present climate", "climate-change response"], loc="lower center",
+                  bbox_to_anchor=(0.46, 1.0), ncol=2, fontsize=7.4, handlelength=2.2, columnspacing=1.4)
+        paths = _save(fig, Path(out_dir), name)
+        plt.close(fig)
+    return paths
