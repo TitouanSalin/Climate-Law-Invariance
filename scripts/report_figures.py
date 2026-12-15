@@ -45,7 +45,7 @@ def main() -> None:
     report_figures.fig_latent(lat / "a1_probes.csv", lat / "a3_probes.csv", figs)
     df = sweep_tradeoff.load_points(ces / "sweep_v1", ces / "latent_physics_sweep" / "analysis_v1" / "a1_probes.csv",
                                     runs, "cesm2w", CESM2_SWEEP)
-    sweep_tradeoff.figure(df, figs, name="fig4_tradeoff", height=2.05)
+    sweep_tradeoff.figure(df, figs, name="fig4_tradeoff", height=2.01, latex=True)
     app = ces / "apparent_scaling" / "v1"
     apparent_scaling.figure(pd.read_csv(app / "summary.csv"), pd.read_csv(app / "bins.csv"), figs, name="fig5_scaling", height=1.85)
     report_figures.table_l96(l96 / "l96_two" / "v1", tabs / "tab1_l96.tex")
