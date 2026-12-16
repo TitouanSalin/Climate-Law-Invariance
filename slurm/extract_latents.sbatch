@@ -1,5 +1,5 @@
 #!/bin/bash
-#   sbatch slurm/extract_latents.sbatch configs/diagnostics/cesm2.yaml [--models swdn --seeds 0]
+#   sbatch slurm/extract_latents.sbatch configs/diagnostics/cesm2w.yaml [--models swdn --seeds 0]
 #SBATCH --job-name=climlaw-latents
 #SBATCH --partition=gpunodes
 #SBATCH --gres=gpu:1

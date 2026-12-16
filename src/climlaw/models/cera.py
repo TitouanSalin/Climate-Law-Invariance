@@ -1,6 +1,6 @@
 """CERA family: autoencoder + predictor on the aligned latent + optional alignment / law sharing.
 
-Total loss (Columbia convention, weights sum to one with the reconstruction term):
+Total loss (the weights sum to one with the reconstruction term):
 
     L = (1 - l_pred - l_align - l_dyn) L_rec + l_pred L_pred + l_align L_align + l_dyn L_dyn + l_l1 |Xi|_1
 

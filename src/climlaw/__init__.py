@@ -1,7 +1,7 @@
 """climlaw — distribution vs. law invariance of learned climate representations.
 
-CSC2539 final project (University of Toronto), continuing the CERA study started at
-Columbia University (Gentine Lab).  The package contains:
+Code of the report "Climate-Invariant Learning using Law Alignment with SINDy" (CSC2539 final project,
+University of Toronto).  The package contains:
 
 * ``climlaw.data``      — resumable CESM2 extraction from the Pangeo cloud, local band stores,
                           patch sampling, normalisation and the two-scale Lorenz-96 testbed;

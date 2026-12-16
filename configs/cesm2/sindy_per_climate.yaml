@@ -1,5 +1,0 @@
-# Ablation of CERA-SINDy: same capacity, one Xi per climate (no law sharing).
-inherit: [sindy.yaml]
-name: sindy_per_climate
-model:
-  dynamics: {shared: false}

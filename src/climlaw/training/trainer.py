@@ -120,7 +120,7 @@ def train_run(cfg: dict, seed: int, run_dir: str | Path | None = None, device=No
     periods = ["hist"] if cfg["model"].get("kind", "cera") in ("climax", "mlp_baseline") else ["hist", "early"]
     data = PatchDataset(cfg["dataset"], normalizer=normalizer, logger=logger, periods=periods)
     if tcfg.get("data_on_device", False) and device.type == "cuda":
-        data.set_storage_device(device)  # batches gathered on the GPU (window protocol: large inputs)
+        data.set_storage_device(device)  # batches gathered on the GPU (large inputs)
     if normalizer is None:
         data.normalizer.save(norm_path)
     if not (run_dir / "config.yaml").exists():

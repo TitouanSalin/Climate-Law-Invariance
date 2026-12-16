@@ -1,6 +1,6 @@
 #!/bin/bash
 # Raw / physics baselines only (CPU; their flattened patches need more RAM than the model latents):
-#   sbatch slurm/extract_baselines_cpu.sbatch configs/diagnostics/cesm2.yaml
+#   sbatch slurm/extract_baselines_cpu.sbatch configs/diagnostics/cesm2w.yaml
 #SBATCH --job-name=climlaw-baselines
 #SBATCH --partition=cpunodes
 #SBATCH --cpus-per-task=8

@@ -62,13 +62,26 @@ def _arrow(ax, a, b, color=INK2):
 
 
 def _latex_rc() -> dict:
-    """Times text and math through LaTeX (same fonts as the CVPR body text); falls back to STIX."""
+    """Times text and math through LaTeX (same fonts as the paper); falls back to STIX if LaTeX, dvipng or
+    the newtx fonts are missing."""
     import shutil
+    import subprocess
 
-    if shutil.which("latex"):
+    def has_newtx() -> bool:
+        found = subprocess.run(["kpsewhich", "newtxtext.sty", "newtxmath.sty"], capture_output=True, text=True)
+        return len(found.stdout.split()) == 2
+
+    if all(shutil.which(tool) for tool in ("latex", "dvipng", "kpsewhich")) and has_newtx():
         return {"text.usetex": True, "font.family": "serif",
                 "text.latex.preamble": r"\usepackage{newtxtext}\usepackage{newtxmath}"}
     return {"font.family": "STIXGeneral", "mathtext.fontset": "stix"}
+
+
+def _dash(text: str) -> str:
+    """LaTeX en dash ``--``, written as the unicode character when the text is not rendered by LaTeX."""
+    import matplotlib.pyplot as plt
+
+    return text if plt.rcParams["text.usetex"] else text.replace("--", "\u2013")
 
 
 def fig_overview(out_dir: str | Path, name: str = "fig1_overview") -> list[Path]:
@@ -143,8 +156,8 @@ def fig_overview(out_dir: str | Path, name: str = "fig1_overview") -> list[Path]
 # ------------------------------------------------------------------------------------------- L96 sweep
 def fig_l96_sweep(sweep_csv: str | Path, sindy_csv: str | Path, sindy_name: str, out_dir: str | Path,
                   name: str = "fig2_l96_sweep") -> list[Path]:
-    """Signal, OOD R2 and law transfer against lambda_align for the three alignment losses (protocol A,
-    test at F = 16); NoAlign is the lambda = 0 point and the selected CERA-SINDy is a dashed reference."""
+    """Signal, OOD R2 and law transfer against lambda_align for the three alignment losses (trained
+    at F = 10 and 12, tested at F = 16); NoAlign is the lambda = 0 point and the selected CERA-SINDy is a dashed reference."""
     import matplotlib.pyplot as plt
 
     from .sweep import parse_name
@@ -224,7 +237,7 @@ def fig_latent(a1_csv: str | Path, a3_csv: str | Path, out_dir: str | Path, targ
         axes[0].axvline(0.0, color=AXIS, linewidth=0.7, zorder=1)
         axes[1].axvline(0.0, color=AXIS, linewidth=0.7, zorder=1)
         axes[0].set_xlabel("share of the warming recovered by a linear probe", fontsize=8)
-        axes[1].set_xlabel("$R^2$ in 2071--2100 of a probe fitted on 2010--2014", fontsize=8)
+        axes[1].set_xlabel(_dash("$R^2$ in 2071--2100 of a probe fitted on 2010--2014"), fontsize=8)
         axes[0].set_title("(a) Where the warming is stored", loc="left", color=INK2, fontsize=8.5)
         axes[1].set_title("(b) Absolute values vs. anomalies", loc="left", color=INK2, fontsize=8.5)
         from matplotlib.patches import Patch
@@ -275,7 +288,7 @@ def table_l96(results_dir: str | Path, out_path: str | Path) -> Path:
 
 
 def table_cesm2(seed_summary_csv: str | Path, out_path: str | Path) -> Path:
-    """CESM2 window protocol, OOD = 2071-2100: skill, signal (mean +- sd over seeds), D1 and D2."""
+    """CESM2, OOD = 2071-2100: skill, signal (mean +- sd over seeds), D1 and D2."""
     s = pd.read_csv(seed_summary_csv)
     piv_m = s.pivot_table(index="name", columns="metric", values="mean")
     piv_s = s.pivot_table(index="name", columns="metric", values="sd")
@@ -295,8 +308,8 @@ def table_cesm2(seed_summary_csv: str | Path, out_path: str | Path) -> Path:
     lines = [r"\begin{tabular}{@{}lccccccc@{}}", r"\toprule",
              r" & \multicolumn{2}{c}{Skill} & \multicolumn{2}{c}{Signal (D3)} & D1 & \multicolumn{2}{c}{Law invariance (D2)} \\",
              r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-6}\cmidrule(l){7-8}",
-             r"Model & $R^2$ hist & $R^2$ 2071--2100 & $\rho_{99}$ & $\rho_{99.9}$ & classifier\,$\downarrow$ & "
-             r"anomalies\,$\uparrow$ & Jacobian\,$\downarrow$ \\", r"\midrule"]
+             r"Model & $R^2$ hist & $R^2$ 2071--2100 & $\rho_{99}$ & $\rho_{99.9}$ & classifier acc.\,$\downarrow$ & "
+             r"anomaly transfer ratio\,$\uparrow$ & Jacobian dist.\,$\downarrow$ \\", r"\midrule"]
     for n in rows:
         if n not in piv_m.index:
             continue

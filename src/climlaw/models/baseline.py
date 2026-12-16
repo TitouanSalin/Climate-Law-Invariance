@@ -1,4 +1,4 @@
-"""Simple baseline of the original project (``exp5_baseline_simple``): an MLP predictor applied
+"""MLP baseline: a predictor applied
 directly to the flattened raw input window (no autoencoder, no alignment), trained with historical
 labels only.  Same depth/width as the CERA predictor (5 x 128, LeakyReLU 0.1).  Its last hidden
 layer (128-d) is the representation analysed by D1/D2.

@@ -70,7 +70,7 @@ def l96_grid() -> list[dict]:
 
 
 def l96_grid_sindy_v2() -> list[dict]:
-    """CERA-SINDy sweep v2: one analysis family per (law sharing, dims)."""
+    """CERA-SINDy sweep behind Fig. 2: one analysis family per (law sharing, dims)."""
     runs = []
     for base in ("sindy", "sindy_per_climate"):
         for dims in L96_SINDY2["dims"]:

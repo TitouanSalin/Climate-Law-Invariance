@@ -1,6 +1,0 @@
-# Optional: shared laws + weak distribution alignment.
-inherit: [sindy.yaml]
-name: sindy_swdn
-model:
-  alignment: {method: swdn}
-  loss: {lambda_align: 0.2}

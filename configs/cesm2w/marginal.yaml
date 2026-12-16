@@ -1,2 +1,6 @@
-# Window protocol: marginal, same hyper-parameters as configs/cesm2/marginal.yaml
-inherit: [../cesm2/marginal.yaml, _window.yaml]
+# CERA-Marginal: original CERA loss, 1-D Wasserstein distance averaged over the latent dims.
+inherit: [base.yaml]
+name: marginal
+model:
+  alignment: {method: marginal}
+  loss: {lambda_pred: 0.1, lambda_align: 0.45}

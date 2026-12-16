@@ -1,5 +1,5 @@
 # CESM2 r4i1p1f1 daily fields from the public Pangeo cloud archive (verified 2026-11-22).
-# 13 of the 16 Columbia variables are available for historical + ssp585 (ta850/ta500/wap500 are not);
+# Air temperature and vertical velocity on pressure levels are not available there for historical + ssp585;
 # the 850-500 hPa layer temperature is derived from zg (hypsometric equation).
 # Values are stored as float16 minus a per-variable offset (store_offset) to keep ~0.01 precision.
 inherit: [../common.yaml]

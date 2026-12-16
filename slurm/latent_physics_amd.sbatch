@@ -9,7 +9,7 @@
 #SBATCH --mem=48G
 #SBATCH --time=12:00:00
 #SBATCH --output=logs/%x-%j.out
-export CONDA_ENV="${CONDA_ENV_ROCM:-/w/158/tsalin/envs/climlaw_rocm}"
+export CONDA_ENV="${CONDA_ENV_ROCM:-climlaw_rocm}"
 source slurm/env.sh
 CONFIG="$1"; shift $(( $# < 1 ? $# : 1 ))
 python scripts/latent_physics.py extract --config "$CONFIG" "$@"

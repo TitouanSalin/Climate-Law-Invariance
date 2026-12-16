@@ -1,6 +1,6 @@
-# Simple baseline of the original project (exp5_baseline_simple): MLP 5 x 128 (LeakyReLU 0.1) on the
-# flattened raw window, historical labels only, up to 100 epochs, patience 10, batch 256, AdamW 1e-3 / 1e-3.
-inherit: [../cesm2/base.yaml, _window.yaml]
+# MLP baseline: same architecture as the predictor (5 x 128, LeakyReLU 0.1) on the flattened input window,
+# historical labels only.
+inherit: [base.yaml]
 name: mlp
 model:
   kind: mlp_baseline

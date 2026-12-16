@@ -1,10 +1,9 @@
-# Inputs for the regional-window protocol: the 13 input fields (no pr: the target stays on the native
-# grid, read from the +-30 deg native stores) on a +-45 deg band, regridded while streaming to the
+# Model inputs: the 13 input fields (the target, pr, stays on the native grid and is read from the +-30 deg
+# stores of cesm2_cloud.yaml) on a +-45 deg band, regridded while streaming to the
 # 1.40625-degree grid of the ClimaX checkpoint (cell centres -89.296875 + 1.40625 k, lon 1.40625 k).
-# Stored under the CESM2 root of the window protocol (/w/158/... via CLIMLAW_ROOT).
 inherit: [cesm2_cloud.yaml]
 extraction:
-  catalog_cache: /w/20262/tsalin/climlaw/data/catalog/pangeo_cesm2.csv
+  catalog_cache: ${CLIMLAW_ROOT}/data/catalog/pangeo_cesm2.csv
   out_dir: ${CLIMLAW_ROOT}/data/cesm2_r1p4_b45
   lat_band: 45.0
   regrid: {res: 1.40625}

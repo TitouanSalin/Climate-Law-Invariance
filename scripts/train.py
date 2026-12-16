@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Train one model (one seed).  Resumes automatically; a completed run is never retrained.
 
-    python scripts/train.py --config configs/cesm2/swdn.yaml --seed 0
+    python scripts/train.py --config configs/cesm2w/swdn.yaml --seed 0
     python scripts/train.py --config configs/l96/sindy.yaml --seed 1 --override train.max_epochs=20
 
 The run directory is  $CLIMLAW_ROOT/runs/<experiment>/<name>/seed<k>/.

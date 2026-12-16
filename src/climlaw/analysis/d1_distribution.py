@@ -1,6 +1,6 @@
 """D1 — distribution invariance of a representation across climates.
 
-Same protocols as the Columbia aggregate notebook:
+Metrics:
 
 * normalised sliced Wasserstein distance: both clouds standardised with the historical centroid
   and scalar RMS dispersion, 200 random 1-D projections (scipy W1);

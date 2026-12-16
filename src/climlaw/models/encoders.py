@@ -1,8 +1,8 @@
-"""Autoencoders ported from the Columbia CERA code (CNN2D and MLP variants).
+"""Autoencoders (CNN and MLP variants).
 
-The CNN architecture is unchanged (3x3 convolutions 32-32-64(stride 2)-128, linear projection
-to the latent; mirrored decoder with bilinear upsampling) but accepts any (C, H, W) input,
-so the same code serves the 13 x 10 x 7 CESM2 patches and 1 x 1 x W Lorenz-96 windows.
+CNN: 3x3 convolutions (32-32, one or two stride-2 stages, 128), linear projection to the latent and a
+mirrored decoder with bilinear upsampling; any (C, H, W) input is accepted (13 x 24 x 24 for CESM2).
+The MLP version is used for the 1 x 1 x W Lorenz-96 windows.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ class CNNEncoder(nn.Module):
         layers = [nn.Conv2d(self.in_channels, 32, kernel_size=3, padding=1), nn.ReLU(inplace=True),
                   nn.Conv2d(32, 32, kernel_size=3, padding=1), nn.ReLU(inplace=True)]
         ch = 32
-        for i in range(max(1, int(downsample))):  # stride-2 stages: 1 = Columbia patches, 2 = 24 x 24 windows
+        for i in range(max(1, int(downsample))):  # stride-2 stages (2 for 24 x 24 windows)
             out = 64 if i == 0 else 128
             layers += [nn.Conv2d(ch, out, kernel_size=3, stride=2, padding=1), nn.ReLU(inplace=True)]
             ch = out
@@ -82,7 +82,7 @@ class MLPDecoder(nn.Module):
 
 
 def default_mlp_hidden(input_dim: int) -> tuple[int, int]:
-    """Same widths as the Columbia MLP autoencoder."""
+    """Hidden widths as a function of the input size."""
     return max(256, min(1024, input_dim // 2)), max(128, min(512, input_dim // 8))
 
 

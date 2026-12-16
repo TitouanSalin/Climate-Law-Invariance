@@ -1,0 +1,49 @@
+# CESM2 experiment: settings shared by every model (each file below only lists what changes).
+# Inputs: 24 x 24 window (33.75 deg) of 13 fields regridded to 1.40625 deg (the ClimaX grid), centred on a
+# ~1000 km target tile.  Target: daily precipitation of the tile on the native CESM2 grid.
+# Latents are standardised in the historical frame; predictions are clipped to [0, 1200 mm/day], about
+# twice the 1985-2006 maximum.
+inherit: [../common.yaml]
+experiment: cesm2w
+dataset:
+  kind: cesm2_window
+  store_dir: ${CLIMLAW_ROOT}/data/cesm2                  # native grid: pr (target) and tas (%/K scaling)
+  input_store_dir: ${CLIMLAW_ROOT}/data/cesm2_r1p4_b45   # regridded inputs, +-45 deg
+  inputs: [tas, huss, hus850, hus500, ua850, va850, ua500, va500, zg500, psl, rsds, sfcWind, tlayer850_500]
+  target: pr
+  log1p: [pr]
+  target_cap: 1200.0
+  controls: seasonal        # sin/cos of the day of year (used by the ClimaX head and CERA-SINDy)
+  patch: {kind: tile, p_lat: 10, p_lon: 7, window: 24}   # 6 x 41 = 246 target tiles
+  periods:                  # F = tropical (30S-30N) area-weighted mean tas anomaly vs 1985-2014, in K
+    hist:  {store: historical, years: [1985, 2014], F: 0.0}
+    early: {store: ssp585_early, years: [2015, 2044], F: 0.92}
+    late:  {store: ssp585_late, years: [2071, 2100], F: 4.07}
+    twin:  {store: historical_r1, years: [1985, 2014], F: 0.0}
+  splits:                   # contiguous year blocks (no day-level leakage)
+    hist:  {train: [1985, 2006], val: [2007, 2009], test: [2010, 2014]}
+    early: {train: [2015, 2040], val: [2041, 2044]}
+model:
+  kind: cera
+  encoder: cnn2d
+  cnn_downsample: 2         # 24 x 24 -> 6 x 6 feature maps
+  latent_dim: 64
+  align_dims: 48            # dims read by the predictor (z_a)
+  latent_norm: hist
+  analysis_latent: aligned
+  predictor: {hidden_dim: 128, n_hidden: 5}
+  alignment: {method: none, n_projections: 64}
+  dynamics: {enabled: false}
+  loss: {lambda_pred: 0.1, lambda_align: 0.0, lambda_dyn: 0.0, lambda_l1: 0.0}
+train:
+  device: auto
+  data_on_device: true      # periods kept on the GPU (~10 GB), windows gathered there
+  batch_size: 1024          # half historical (labelled), half 2015-2044 (unlabelled)
+  steps_per_epoch: 1000
+  max_epochs: 60
+  patience: 8
+  lr: 0.001
+  weight_decay: 0.001
+  val_batches: 20
+  grad_clip: 5.0
+  num_threads: 8

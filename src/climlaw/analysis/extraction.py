@@ -184,7 +184,7 @@ def extract_run(run_dir: str | Path, dcfg: dict, device=None, logger=None, overw
         return out_dir
     if not (run_dir / "completed.json").exists():
         raise FileNotFoundError(f"{run_dir} has no completed.json — train the model first")
-    cfg = load_config(run_dir / "config.yaml", expand=False)
+    cfg = load_config(run_dir / "config.yaml")
     if cfg["model"].get("kind") == "climax":  # transformer activations: smaller batches than the CNNs
         dcfg = dict(dcfg, batch_size=min(int(dcfg.get("batch_size", 8192)), int(dcfg.get("climax_batch_size", 1024))))
     summary = load_json(run_dir / "completed.json")

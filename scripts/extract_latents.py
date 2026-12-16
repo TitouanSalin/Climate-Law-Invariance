@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """Extract latents / prediction statistics needed by D1-D3 for trained runs and baselines.
 
-    python scripts/extract_latents.py --config configs/diagnostics/cesm2.yaml
-    python scripts/extract_latents.py --config configs/diagnostics/cesm2.yaml --models swdn sindy --seeds 0
+    python scripts/extract_latents.py --config configs/diagnostics/cesm2w.yaml
+    python scripts/extract_latents.py --config configs/diagnostics/cesm2w.yaml --models swdn sindy --seeds 0
 
 Runs without ``completed.json`` are skipped with a warning.  Existing analysis files are kept
 unless ``--overwrite`` is given.

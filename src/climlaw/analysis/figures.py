@@ -164,7 +164,7 @@ def fig_h1_alignment_vs_signal(d1: pd.DataFrame, d3: pd.DataFrame, out_dir: Path
               ("w1_ratio", "W1 ratio", "(b) shift of the whole distribution, pred / true")]
     return _two_panel_scatter(df, f"swd_hist_{ood}", panels,
                               "Normalised SWD hist → OOD (lower = more aligned)",
-                              "H1 — stronger alignment, less climate-change signal?  (1 = preserved, 0 = erased)",
+                              "Stronger alignment, less climate-change signal?  (1 = preserved, 0 = erased)",
                               "fig_h1_alignment_vs_signal", out_dir, zero_line=True)
 
 
@@ -174,7 +174,7 @@ def fig_h2_distribution_vs_law(d1: pd.DataFrame, d2s: pd.DataFrame, out_dir: Pat
               (f"transfer_ratio_{ood}", "Transfer ratio", "(b) historical law applied out of distribution")]
     return _two_panel_scatter(df, f"swd_hist_{ood}", panels,
                               "Normalised SWD hist → OOD (lower = more aligned)",
-                              "H2 — distribution invariance vs law invariance  (1 = as invariant as noise allows)",
+                              "Distribution invariance vs law invariance  (1 = as invariant as noise allows)",
                               "fig_h2_distribution_vs_law", out_dir, zero_line=False)
 
 

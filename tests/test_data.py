@@ -7,7 +7,7 @@ from climlaw.data.store import BandStore, layer_temperature
 from helpers import cesm2_dataset_cfg, l96_dataset_cfg
 
 
-def test_tiling_matches_columbia_layout():
+def test_cesm2_tiling_layout():
     grid = tile_patches(64, 288, 10, 7)
     assert grid.n_patches == 246 and grid.shape == (10, 7)
     assert grid.rows[0, 0] == 0 and grid.cols[1, 0] == 7 and grid.rows[41, 0] == 10

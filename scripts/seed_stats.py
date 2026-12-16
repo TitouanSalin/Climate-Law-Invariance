@@ -1,8 +1,7 @@
 #!/usr/bin/env python
 """Seed-level statistics (summary, planned contrasts, run-level correlations) of a diagnostics tag.
 
-    python scripts/seed_stats.py --results $CLIMLAW_ROOT/results/cesm2w/v3b
-    python scripts/seed_stats.py --results $CLIMLAW_ROOT/results/cesm2w/v3 --exclude swd:2 --out .../v3/stats_no_swd2
+    python scripts/seed_stats.py --results $CLIMLAW_ROOT/results/cesm2w/v1
 
 Outputs ``seed_runs.csv``, ``seed_summary.csv``, ``seed_contrasts.csv``, ``seed_correlations.csv`` in
 ``<results>/stats`` (or ``--out``); existing files are kept unless ``--overwrite``.

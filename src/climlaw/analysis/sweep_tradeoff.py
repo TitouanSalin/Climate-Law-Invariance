@@ -7,7 +7,7 @@
     climate) that a linear probe reads in the latent dims used by the predictor and in the free dims
     (latent-physics analysis A1), against the alignment weight.
 
-The alignment weight of every run is read from its own ``config.yaml`` (``model.loss.lambda_align``).
+The alignment weight of every model is read from its training config (``model.loss.lambda_align``).
 """
 
 from __future__ import annotations
@@ -20,16 +20,15 @@ import pandas as pd
 from ..config import load_config
 
 
-def load_points(results_dir: str | Path, probes_csv: str | Path | None, runs_root: str | Path, experiment: str,
-                models: list[str], signal_col: str = "signal_ratio_q99p9", probe_target: str = "tas_c") -> pd.DataFrame:
+def load_points(results_dir: str | Path, probes_csv: str | Path | None, configs_dir: str | Path, models: list[str],
+                signal_col: str = "signal_ratio_q99p9", probe_target: str = "tas_c") -> pd.DataFrame:
     """One row per run: name, seed, lambda_align, r2_ood, signal, and (if available) the probe shift capture
     in the read and free dims."""
     d3 = pd.read_csv(Path(results_dir) / "d3.csv")
     df = d3[d3["name"].isin(models)][["name", "seed", "r2_ood", signal_col]].rename(columns={signal_col: "signal"})
     lam = {}
     for name in models:
-        cfg_path = next((Path(runs_root) / experiment / name).glob("seed*/config.yaml"))
-        loss = load_config(cfg_path, expand=False)["model"].get("loss", {}) or {}
+        loss = load_config(Path(configs_dir) / f"{name}.yaml", expand=False)["model"].get("loss", {}) or {}
         lam[name] = float(loss.get("lambda_align", 0.0) or 0.0)
     df["lambda_align"] = df["name"].map(lam)
     if probes_csv is not None and Path(probes_csv).exists():
@@ -39,6 +38,17 @@ def load_points(results_dir: str | Path, probes_csv: str | Path | None, runs_roo
         wide = wide.rename(columns={"read": "shift_read", "free": "shift_free"})
         df = df.merge(wide, on=["name", "seed"], how="left")
     return df.sort_values(["lambda_align", "seed"]).reset_index(drop=True)
+
+
+def trends(df: pd.DataFrame) -> pd.DataFrame:
+    """Spearman correlation across runs between the alignment weight and the OOD R2 / the preserved signal."""
+    from scipy.stats import spearmanr
+
+    rows = []
+    for col in ("r2_ood", "signal"):
+        res = spearmanr(df["lambda_align"], df[col])
+        rows.append({"metric": col, "n_runs": len(df), "spearman": float(res.statistic), "p_value": float(res.pvalue)})
+    return pd.DataFrame(rows)
 
 
 def _lambda_label(lam: float) -> str:
@@ -69,11 +79,11 @@ def figure(df: pd.DataFrame, out_dir: str | Path, name: str = "fig_sweep_tradeof
     apply_style()
     if not latex:
         return _draw(df, out_dir, name, quantile_label, height, ood_label)
-    from .report_figures import _latex_rc
+    from .report_figures import _dash, _latex_rc
 
     with plt.rc_context(_latex_rc()):
         return _draw(df, out_dir, name, quantile_label.replace("q99.9", "$q_{99.9}$"), height,
-                     ood_label.replace("\u2013", "--"))
+                     _dash(ood_label.replace("\u2013", "--")))
 
 
 def _draw(df: pd.DataFrame, out_dir: str | Path, name: str, quantile_label: str, height: float,

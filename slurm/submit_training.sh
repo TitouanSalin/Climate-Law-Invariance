@@ -1,14 +1,14 @@
 #!/bin/bash
 # Print (default) or submit (--submit) the full training grid of one experiment.
-#   bash slurm/submit_training.sh cesm2                       # dry run: prints the sbatch commands
-#   bash slurm/submit_training.sh cesm2 --submit              # submits them
-#   bash slurm/submit_training.sh l96 --submit --after 12345  # start only after job 12345 succeeded
-#   bash slurm/submit_training.sh l96_two --submit --analysis v1  # + CPU analysis (tag v1) after all runs
-#   bash slurm/submit_training.sh cesm2 --submit --analysis v1    # + GPU latent extraction per model, then CPU
-#                                                                 #   baselines + diagnostics (tag v1)
-#   bash slurm/submit_training.sh cesm2w --submit --analysis v3 --amd   # training + extraction on AMD MI100
+#   bash slurm/submit_training.sh cesm2w                           # dry run: prints the sbatch commands
+#   bash slurm/submit_training.sh cesm2w --submit                  # submits them
+#   bash slurm/submit_training.sh cesm2w --submit --after 12345    # start only after job 12345 succeeded
+#   bash slurm/submit_training.sh l96_two --submit --analysis v1   # + CPU analysis (tag v1) after all runs
+#   bash slurm/submit_training.sh cesm2w --submit --analysis v1    # + GPU latent extraction per model, then CPU
+#                                                                  #   reference representations + diagnostics
+#   add --amd to train and extract on AMD MI100 GPUs (ROCm environment)
 set -euo pipefail
-EXPERIMENT="${1:-cesm2}"; shift || true
+EXPERIMENT="${1:-cesm2w}"; shift || true
 SUBMIT=""; AFTER=""; ANALYSIS_TAG=""; AMD=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -20,10 +20,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 SEEDS=(0 1 2)
-if [[ "$EXPERIMENT" == "cesm2" ]]; then
-  MODELS=(noalign marginal swd swdn sindy sindy_per_climate sindy_param climax random_encoder)
-  SCRIPT=slurm/train.sbatch
-elif [[ "$EXPERIMENT" == "cesm2w" ]]; then
+if [[ "$EXPERIMENT" == "cesm2w" ]]; then
   MODELS=(noalign marginal swd swdn sindy sindy_per_climate sindy_param climax mlp random_encoder)
   SCRIPT=slurm/train.sbatch
 elif [[ "$EXPERIMENT" == "l96_two" ]]; then

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Seed statistics of a diagnostics tag (light CPU job, e.g. chained after an analysis job):
-#   sbatch --dependency=afterok:<analysis job> slurm/seed_stats_cpu.sbatch $CLIMLAW_ROOT/results/cesm2w/v3b
+#   sbatch --dependency=afterok:<analysis job> slurm/seed_stats_cpu.sbatch $CLIMLAW_ROOT/results/cesm2w/v1
 #SBATCH --job-name=climlaw-seedstats
 #SBATCH --partition=cpunodes
 #SBATCH --cpus-per-task=2

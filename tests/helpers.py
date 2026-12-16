@@ -69,7 +69,7 @@ def build_synthetic_cesm2(root: Path) -> Path:
 
 
 def build_synthetic_cesm2_window(root: Path) -> tuple[Path, Path]:
-    """Native-grid target stores plus input stores on a coarser regular +-44 deg grid (window protocol)."""
+    """Native-grid target stores plus input stores on a coarser regular +-44 deg grid (CESM2 layout)."""
     store_dir = build_synthetic_cesm2(root)
     in_dir = root / "data" / "cesm2_inputs"
     lat, lon = np.linspace(-44.0, 44.0, 23), np.arange(0.0, 360.0, 5.0)

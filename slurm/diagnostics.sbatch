@@ -1,5 +1,5 @@
 #!/bin/bash
-#   sbatch slurm/diagnostics.sbatch configs/diagnostics/cesm2.yaml v1
+#   sbatch slurm/diagnostics.sbatch configs/diagnostics/cesm2w.yaml v1
 #SBATCH --job-name=climlaw-diag
 #SBATCH --partition=cpunodes
 #SBATCH --cpus-per-task=16

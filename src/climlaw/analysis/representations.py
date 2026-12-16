@@ -4,8 +4,7 @@
   analysis latent (aligned dims for the CERA family, the 64-d head latent for ClimaX);
 * untrained random encoder (architecture prior only) — handled as a run with max_epochs = 0;
 * ``raw``: the normalised input patch itself (flattened);
-* ``physics``: physically motivated per-grid-point features in the spirit of the Columbia
-  "candidate invariants" (relative humidity, wind shear, wind speed, stability, layer temperature,
+* ``physics``: physically motivated per-grid-point features (relative humidity, wind shear, wind speed, stability, layer temperature,
   moist static energy, specific humidity).
 """
 

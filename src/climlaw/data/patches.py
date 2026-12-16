@@ -1,8 +1,8 @@
 """Patch definitions and vectorised gathering.
 
 CESM2: non-overlapping ~1000 km x 1000 km tiles (10 x 7 grid points on the 0.94 x 1.25 degree
-grid) over the |lat| <= 30 band, exactly as in the Columbia pipeline: 6 x 41 = 246 patches,
-patch ids in row-major (latitude-major) order.  In the regional-window protocol the target stays on
+grid) over the |lat| <= 30 band: 6 x 41 = 246 patches,
+patch ids in row-major (latitude-major) order.  In the CESM2 experiment the target stays on
 these tiles and the inputs are a larger square window of another grid centred on each tile
 (:func:`window_grid`).
 
@@ -46,7 +46,7 @@ class PatchGrid:
 
 def tile_patches(n_rows: int, n_cols: int, ph: int, pw: int, lat: np.ndarray | None = None,
                  lon: np.ndarray | None = None) -> PatchGrid:
-    """Non-overlapping tiling, identical to ``make_patch_slices`` of the Columbia code."""
+    """Non-overlapping tiling; incomplete tiles at the end of a row or column are dropped."""
     row_starts = list(range(0, n_rows - ph + 1, ph))
     col_starts = list(range(0, n_cols - pw + 1, pw))
     rows = np.array([np.arange(r, r + ph) for r in row_starts for _ in col_starts], dtype=np.int64)
@@ -58,7 +58,7 @@ def tile_patches(n_rows: int, n_cols: int, ph: int, pw: int, lat: np.ndarray | N
 
 def window_grid(target: PatchGrid, lat: np.ndarray, lon: np.ndarray, size: int) -> PatchGrid:
     """Square input windows of ``size`` x ``size`` cells of another (regular) grid, centred on every
-    target patch (regional-window protocol: same physical window for every model).  Longitudes wrap;
+    target patch (same physical window for every model).  Longitudes wrap;
     the window must fit inside the latitude band of the input grid."""
     if target.lat is None or target.lon is None:
         raise ValueError("window_grid needs the latitudes/longitudes of the target patches")

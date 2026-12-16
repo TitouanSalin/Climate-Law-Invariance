@@ -32,7 +32,7 @@ class Period:
     name: str
     store: BandStore
     t_store: np.ndarray  # indices into the store time axis (sorted, contiguous days)
-    in_store: BandStore | None = None  # store of the inputs when they live on another grid (window protocol)
+    in_store: BandStore | None = None  # store of the inputs when they live on another grid (CESM2)
 
     @property
     def inputs_store(self) -> BandStore:
@@ -190,7 +190,7 @@ class PatchDataset:
             n_missing[-1] += int(np.count_nonzero(~np.isfinite(block)))
             Y[s:s + len(sel)] = np.nan_to_num(block, nan=0.0, posinf=0.0, neginf=0.0).astype(dtype)
         # Missing values (e.g. 850 hPa fields below the surface over high terrain) are imputed with the
-        # historical-training mean, i.e. 0 in normalised units (Columbia used the patch mean).
+        # historical-training mean, i.e. 0 in normalised units.
         sizes = [T * Hi * Wi] * len(self.inputs) + [T * H * W]
         self.missing_fraction[period] = {name: float(n) / size
                                          for name, n, size in zip(self.inputs + [self.target], n_missing, sizes) if n}

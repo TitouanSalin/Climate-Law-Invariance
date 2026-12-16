@@ -1,7 +1,7 @@
 #!/usr/bin/env python
-"""(Re)draw the report figures from an existing results directory.
+"""(Re)draw the overview figures of a diagnostics tag (for the figures of the report, see report_figures.py).
 
-    python scripts/make_figures.py --results $CLIMLAW_ROOT/results/cesm2/v1
+    python scripts/make_figures.py --results $CLIMLAW_ROOT/results/cesm2w/v1
 """
 
 import argparse

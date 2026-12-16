@@ -1,16 +1,24 @@
-# ClimaX in the window protocol: 1.40625-deg checkpoint (patch size 4 -> 6 x 6 tokens of 5.625 deg, the
-# pretraining scale), all 13 inputs (huss, rsds and the layer temperature get new embeddings initialised from
-# the closest pretrained variable), full fine-tuning with layer-wise learning-rate decay 0.75, warm-up + cosine
-# schedule, 100 epochs, historical labels only.  Latitudes ascending as in the ClimaX pretraining grid.
-inherit: [../cesm2/climax.yaml, _window.yaml]
+# ClimaX baseline: pretrained 1.40625-deg checkpoint, fully fine-tuned on historical labels only with
+# layer-wise learning-rate decay, warm-up + cosine schedule and 100 epochs.  Patch size 4, so the window
+# gives 6 x 6 tokens of 5.625 deg.  Download the checkpoint first:
+#   python scripts/download_climax.py --out $CLIMLAW_ROOT/pretrained/climax_1.40625deg.ckpt
+inherit: [base.yaml]
+name: climax
 model:
+  kind: climax
+  latent_dim: 64
+  predictor: {hidden_dim: 128, n_hidden: 5}
   climax:
     checkpoint: ${CLIMLAW_ROOT}/pretrained/climax_1.40625deg.ckpt
     finetune: full
     layer_decay: 0.75
-    new_variables: analog
-    lat_descending: false
-    bf16: false      # fp32: bf16 autocast segfaults on AMD MI100 with ROCm 6.4 (fp32 runs at ~2.7 min/epoch)
+    new_variables: analog        # huss, rsds, tlayer: embeddings initialised from the closest pretrained variable
+    num_heads: 16
+    drop_rate: 0.1
+    bf16: false                  # fp32: bf16 autocast crashes on the AMD MI100 with ROCm 6.4
+    lat_descending: false        # latitudes ascending, as in the ClimaX pretraining grid
+    variable_aggregation: true
+    lead_time: 0.0               # ClimaX units (hours / 100); 0 = diagnose the current state
 train:
   batch_size: 256
   steps_per_epoch: 400
@@ -18,5 +26,6 @@ train:
   patience: 20
   lr: 0.0002
   weight_decay: 0.05
+  val_batches: 20
   grad_clip: 1.0
   schedule: {kind: cosine, warmup_epochs: 5, min_lr_ratio: 0.01}

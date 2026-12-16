@@ -1,18 +1,15 @@
-"""ClimaX baseline (Nguyen et al., ICML 2023) on CESM2 patches, ported from the Columbia notebook
-``CMIP_variable_exp5_baseline_ClimaX_enhanced.ipynb``.
+"""ClimaX baseline (Nguyen et al., ICML 2023) on CESM2 windows.
 
-* Pretrained weights: ``tungnd/climax`` on HuggingFace (``5.625deg.ckpt`` by default; the patch
-  size, width and depth are read from the checkpoint, so ``1.40625deg.ckpt`` also loads).
+* Pretrained weights: ``tungnd/climax`` on Hugging Face (the report uses ``1.40625deg.ckpt``; the patch
+  size, width and depth are read from the checkpoint).
 * Token, variable, variable-aggregation, lead-time embeddings and Transformer blocks are loaded; the
   positional embedding is bilinearly interpolated at the geographic token centres of every patch.
   By default the encoder follows ClimaX (variables aggregated by cross-attention before the
-  Transformer).  ``variable_aggregation: false`` reproduces the Columbia variant (all V x L tokens
-  through the blocks, mean-pooled over variables), whose blocks see out-of-distribution inputs.
-* Frozen backbone except the last block and final norm (fine-tuned with a reduced learning rate);
-  a trained head compresses tokens to a 64-d latent (attention pooling) and predicts ``pr``.
-* Caveat for the report: the 5.625 degree checkpoint is applied to ~1 degree patches (tokens of ~2
-  degrees instead of 11.25 degrees during pre-training).
-* Only the trainable parts are saved in run checkpoints (the 880 MB backbone is not duplicated).
+  Transformer).  ``variable_aggregation: false`` sends all V x L tokens through the blocks and
+  averages them over variables afterwards (not used in the report).
+* ``finetune``: ``full`` (the report: whole network, layer-wise learning-rate decay), ``last_block`` or
+  ``none``.  A trained head compresses the tokens to a 64-d latent (attention pooling) and predicts ``pr``.
+* Only the trainable parts are saved in run checkpoints.
 """
 
 from __future__ import annotations
@@ -129,7 +126,7 @@ class ClimaXFeatureExtractor(nn.Module):
     ``aggregate=True`` (faithful to ClimaX): per-variable tokens + variable embedding are aggregated
     over variables by cross-attention with a learned query, then the (geographic) positional and
     lead-time embeddings are added and the Transformer runs on L tokens.
-    ``aggregate=False`` reproduces the Columbia variant: all V x L tokens (+ positional embedding)
+    ``aggregate=False``: all V x L tokens (+ positional embedding)
     go through the blocks and are mean-pooled over variables afterwards.
     """
 
@@ -217,7 +214,7 @@ def load_climax_state(path: str | Path) -> dict:
     if not path.exists():
         raise FileNotFoundError(
             f"ClimaX checkpoint not found at {path}. Download it once from a login node, e.g.\n"
-            f"  python scripts/download_climax.py --out {path}\n(source: {CLIMAX_URLS['5.625deg']})")
+            f"  python scripts/download_climax.py --out {path}\n(source: {CLIMAX_URLS['1.40625deg']})")
     raw = torch.load(path, map_location="cpu", weights_only=False)
     state = raw.get("state_dict", raw)
     return {(k[4:] if k.startswith("net.") else k): v for k, v in state.items()}
@@ -271,7 +268,7 @@ def transfer_pretrained(extractor: ClimaXFeatureExtractor, state: dict, climax_i
             src = _first_key(state, *candidates)
             if src is None or ours[ours_key].shape != state[src].shape:
                 raise KeyError(f"Checkpoint lacks a compatible {candidates[0]!r}; set "
-                               "model.climax.variable_aggregation: false to use the Columbia variant")
+                               "model.climax.variable_aggregation: false to skip the aggregation")
             ours[ours_key].copy_(state[src])
             n += 1
     extractor.load_state_dict(ours)
@@ -290,7 +287,7 @@ def geographic_pos_embed(state: dict, patch_lat: np.ndarray, patch_lon: np.ndarr
 
     The pretraining data of ClimaX were regridded with latitudes ascending from -90 + res/2
     (``src/data_preprocessing/regrid.py``), so the first token row is the southernmost one;
-    ``lat_descending=True`` (the earlier default, inherited from the Columbia port) flips it.
+    ``lat_descending=True`` flips it.
     """
     from scipy.interpolate import RegularGridInterpolator
 

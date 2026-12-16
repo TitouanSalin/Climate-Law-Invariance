@@ -14,7 +14,7 @@ def test_alignment_losses_properties():
     assert marginal_wasserstein(z, z).item() < 1e-6
     shifted = z + 1.0
     assert marginal_wasserstein(z, shifted).item() > 0.9
-    # SWD shrinks with a global rescaling of both clouds, SWDN does not (the Columbia finding)
+    # SWD shrinks with a global rescaling of both clouds, SWDN does not
     a, b = torch.randn(512, 8), torch.randn(512, 8) + 0.5
     assert sliced_wasserstein(0.1 * a, 0.1 * b).item() < 0.2 * sliced_wasserstein(a, b).item()
     g = torch.Generator().manual_seed(0)
@@ -97,10 +97,10 @@ def test_climax_model_with_fake_checkpoint():
     assert frozen.grad is None and model.extractor.blocks[-1].attn.qkv.weight.grad is not None
     st = model.checkpoint_state()
     model.load_checkpoint_state(st)
-    columbia = ClimaXModel(inputs, grid, 70, 2, {"latent_dim": 16, "predictor": {"hidden_dim": 16, "n_hidden": 2},
-                                                  "climax": {"num_heads": 4, "variable_aggregation": False}},
-                           state=state)
-    assert columbia.predict(x, p, u).shape == (3, 70)
+    no_agg = ClimaXModel(inputs, grid, 70, 2, {"latent_dim": 16, "predictor": {"hidden_dim": 16, "n_hidden": 2},
+                                                "climax": {"num_heads": 4, "variable_aggregation": False}},
+                         state=state)
+    assert no_agg.predict(x, p, u).shape == (3, 70)
 
 
 def test_dynamics_modes_coefficients_at():

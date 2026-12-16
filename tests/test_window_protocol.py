@@ -1,4 +1,4 @@
-"""Regional-window protocol on synthetic stores: window grid, two-grid dataset, latent normalisation,
+"""CESM2 window inputs on synthetic stores: window grid, two-grid dataset, latent normalisation,
 output bounds, simple MLP baseline, PCA-compressed baselines and the new D2/D3 diagnostics."""
 
 import json

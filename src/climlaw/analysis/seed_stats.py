@@ -38,7 +38,7 @@ DEFAULT_GROUPS = {"aligned": ["marginal", "swd", "swdn"],
 DEFAULT_CONTRASTS = [("noalign", "aligned"), ("noalign", "marginal"), ("noalign", "swd"), ("noalign", "swdn"),
                      ("noalign", "sindy_family"), ("aligned", "sindy_family"), ("sindy", "sindy_per_climate"),
                      ("sindy", "sindy_param"), ("noalign", "mlp"), ("noalign", "climax")]
-DEFAULT_CORRELATIONS = [  # (x, y): H1 = alignment vs signal, H2 = alignment vs law invariance, D2 vs D3
+DEFAULT_CORRELATIONS = [  # (x, y): alignment vs signal, alignment vs law invariance, D2 vs D3
     ("clf_acc_hist_late", "signal_ratio_q99p9"), ("clf_acc_hist_late", "signal_ratio_q99"),
     ("swd_hist_late", "signal_ratio_q99p9"), ("clf_acc_hist_late", "r2_ood"),
     ("clf_acc_hist_late", "anom_transfer_ratio_late"), ("clf_acc_hist_late", "jac_dist_norm_late"),

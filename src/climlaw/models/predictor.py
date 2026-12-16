@@ -1,4 +1,4 @@
-"""CERA predictor (5 hidden layers of 128 units, LeakyReLU 0.1), as in the Columbia code."""
+"""CERA predictor (5 hidden layers of 128 units, LeakyReLU 0.1)."""
 
 from __future__ import annotations
 

@@ -5,10 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "climlaw"
 version = "0.1.0"
-description = "Distribution vs. law invariance of learned climate representations (CSC2539 final project)"
+description = "Climate-Invariant Learning using Law Alignment with SINDy (CSC2539 final project)"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Titouan Salin" }]
+license = { text = "MIT" }
 dependencies = [
     "numpy>=1.24",
     "scipy>=1.10",

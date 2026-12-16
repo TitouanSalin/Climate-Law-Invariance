@@ -1,4 +1,4 @@
-# Step 3: CERA-SINDy, configuration chosen from sweep v2 (results/l96/sweep2): dims 12, lambda_dyn 0.3, tau 0.05
+# CERA-SINDy, configuration chosen from the CERA-SINDy sweep (results/l96/sweep2): dims 12, lambda_dyn 0.3, tau 0.05
 inherit: [../l96/sindy.yaml, _climates.yaml]
 model:
   dynamics: {dims: 12, param_values: [10.0, 16.0]}

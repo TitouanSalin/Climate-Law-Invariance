@@ -5,7 +5,7 @@
   level, then averaged): only the *marginals* along the coordinate axes are matched.
 * ``swd``      — sliced Wasserstein (random directions): matches the *joint* distribution.
 * ``swdn``     — SWD after normalising both batches with the historical batch mean / RMS, which
-  removes the latent-shrinkage shortcut found at Columbia.
+  prevents the encoder from reducing the loss by shrinking the latent.
 
 Both batches must have the same size (the trainer always uses equal halves).
 """
@@ -30,7 +30,7 @@ def sliced_wasserstein(z_a: torch.Tensor, z_b: torch.Tensor, n_projections: int 
 
 def normalized_sliced_wasserstein(z_a: torch.Tensor, z_b: torch.Tensor, n_projections: int = 64,
                                   eps: float = 1e-8, generator: torch.Generator | None = None) -> torch.Tensor:
-    """Columbia SWDN: both batches standardised with the *historical* batch mean and per-dim RMS."""
+    """SWDN: both batches standardised with the *historical* batch mean and per-dim RMS."""
     mu = z_a.mean(dim=0)
     rms = (z_a ** 2).mean(dim=0).sqrt()
     return sliced_wasserstein((z_a - mu) / (rms + eps), (z_b - mu) / (rms + eps), n_projections,

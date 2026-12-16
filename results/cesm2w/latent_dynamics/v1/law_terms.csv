@@ -1,0 +1,16 @@
+name,seed,mode,set,n_active,n_constant
+sindy,0,shared,0,718,0
+sindy,1,shared,0,705,0
+sindy,2,shared,0,812,0
+sindy_per_climate,0,per_climate,0,946,0
+sindy_per_climate,0,per_climate,1,912,0
+sindy_per_climate,1,per_climate,0,731,0
+sindy_per_climate,1,per_climate,1,722,0
+sindy_per_climate,2,per_climate,0,880,0
+sindy_per_climate,2,per_climate,1,847,0
+sindy_param,0,parametric,Xi0,724,0
+sindy_param,0,parametric,Xi1,0,0
+sindy_param,1,parametric,Xi0,700,0
+sindy_param,1,parametric,Xi1,0,0
+sindy_param,2,parametric,Xi0,769,0
+sindy_param,2,parametric,Xi1,0,0

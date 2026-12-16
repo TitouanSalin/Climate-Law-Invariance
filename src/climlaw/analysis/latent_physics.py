@@ -102,7 +102,7 @@ def _load_models(entries, data, ds_cfg, device, ref_norm, logger) -> dict:
     models = {}
     for e in entries:
         run_dir = Path(e["dir"])
-        cfg = load_config(run_dir / "config.yaml", expand=False)
+        cfg = load_config(run_dir / "config.yaml")
         if not _same_dataset(cfg["dataset"], ds_cfg):
             raise ValueError(f"{run_dir}: dataset differs from the diagnostics dataset — not comparable")
         if load_json(run_dir / "normalizer.json") != ref_norm:

@@ -1,2 +1,6 @@
-# Window protocol: swdn, same hyper-parameters as configs/cesm2/swdn.yaml
-inherit: [../cesm2/swdn.yaml, _window.yaml]
+# CERA-SWDN: sliced Wasserstein distance after standardisation by the historical batch.
+inherit: [base.yaml]
+name: swdn
+model:
+  alignment: {method: swdn}
+  loss: {lambda_pred: 0.1, lambda_align: 0.45}

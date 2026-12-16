@@ -4,7 +4,8 @@
 #   bash slurm/submit_sweep_l96.sh --grid sindy_v2                       # dry run (prints the plan)
 #   bash slurm/submit_sweep_l96.sh --grid sindy_v2 --submit              # submit with Slurm dependencies
 #   bash slurm/submit_sweep_l96.sh --grid sindy_v2 --submit --analysis-only   # analyses + merge only
-# Grids: align_sindy_v1 (first sweep, tags sweep_*), sindy_v2 (CERA-SINDy after the selection fix, tags sweep2_*).
+# Grids: align_sindy_v1 (alignment weights of Fig. 2, merged in results/l96/sweep), sindy_v2 (CERA-SINDy
+# reference of Fig. 2, merged in results/l96/sweep2); run them in this order.
 set -euo pipefail
 SUBMIT=""; ANALYSIS_ONLY=""; GRID="align_sindy_v1"
 while [[ $# -gt 0 ]]; do
@@ -15,7 +16,7 @@ while [[ $# -gt 0 ]]; do
     *) echo "unknown argument $1" >&2; exit 1 ;;
   esac
 done
-PY="${PYTHON:-/w/20262/tsalin/envs/climlaw/bin/python}"
+PY="${PYTHON:-python}"
 SEEDS=(0 1 2)
 declare -A FAMILY_JOBS FAMILY_MODELS
 N_TRAIN=0

@@ -1,2 +1,6 @@
-# Window protocol: swd, same hyper-parameters as configs/cesm2/swd.yaml
-inherit: [../cesm2/swd.yaml, _window.yaml]
+# CERA-SWD: sliced Wasserstein distance on the joint distribution of z_a.
+inherit: [base.yaml]
+name: swd
+model:
+  alignment: {method: swd}
+  loss: {lambda_pred: 0.1, lambda_align: 0.45}

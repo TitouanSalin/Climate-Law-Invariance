@@ -1,9 +1,10 @@
-# Data, runs and results live in $CLIMLAW_ROOT (outside the repository)
+# Data, runs and new results live in $CLIMLAW_ROOT (outside the repository); results/ holds the
+# result files behind the report
 /workdir/
 /data/
 /runs/
-/results/
 /pretrained/
+/reproduced/
 *.ckpt
 *.pt
 *.npy
@@ -24,3 +25,8 @@ venv/
 .DS_Store
 .vscode/
 .idea/
+
+# Working files
+/pitch/
+/report/*
+!/report/final_report.pdf

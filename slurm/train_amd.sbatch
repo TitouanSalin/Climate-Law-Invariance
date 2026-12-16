@@ -8,7 +8,7 @@
 #SBATCH --mem=32G
 #SBATCH --time=2-00:00:00
 #SBATCH --output=logs/%x-%j.out
-export CONDA_ENV="${CONDA_ENV_ROCM:-/w/158/tsalin/envs/climlaw_rocm}"
+export CONDA_ENV="${CONDA_ENV_ROCM:-climlaw_rocm}"
 export PYTORCH_HIP_ALLOC_CONF=expandable_segments:True
 source slurm/env.sh
 CONFIG="$1"; SEED="${2:-0}"; shift $(( $# < 2 ? $# : 2 ))

@@ -1,5 +1,5 @@
-# Alignment-weight sweep (window protocol): CERA-marginal with lambda_align = 0.01
-# (0 = noalign.yaml, 0.45 = marginal.yaml; ~1e-4 is the regime of the original CERA paper).
+# Alignment-weight sweep (Fig. 4): CERA-Marginal with lambda_align = 0.01
+# (the end points of the sweep are noalign.yaml, 0, and marginal.yaml, 0.45).
 inherit: [marginal.yaml]
 name: marginal_la1e-2
 model:

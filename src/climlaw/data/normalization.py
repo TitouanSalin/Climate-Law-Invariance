@@ -1,6 +1,6 @@
 """Variable-wise standardisation fitted on the historical training period only.
 
-As in the Columbia pipeline: one mean/std per physical variable over all grid points, and
+One mean/std per physical variable over all grid points, and
 ``log1p`` applied first to precipitation (stored in mm/day).
 """
 

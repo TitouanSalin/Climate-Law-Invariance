@@ -29,7 +29,7 @@ def layer_temperature(zg850: np.ndarray, zg500: np.ndarray) -> np.ndarray:
 
 
 def relative_humidity(huss_gkg: np.ndarray, tas: np.ndarray, psl_hpa: np.ndarray) -> np.ndarray:
-    """Near-surface relative humidity (fraction), same formula as the Columbia analysis code."""
+    """Near-surface relative humidity (fraction)."""
     q = huss_gkg / 1000.0
     p = psl_hpa * 100.0
     e = q * p / (0.622 + 0.378 * q)

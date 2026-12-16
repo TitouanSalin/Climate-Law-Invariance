@@ -1,5 +1,5 @@
 #!/bin/bash
-# One training run on a GPU node:  sbatch slurm/train.sbatch configs/cesm2/swdn.yaml 0
+# One training run on a GPU node:  sbatch slurm/train.sbatch configs/cesm2w/swdn.yaml 0
 # (arguments are positional: config, seed, then optional extra flags for scripts/train.py)
 #SBATCH --job-name=climlaw-train
 #SBATCH --partition=gpunodes

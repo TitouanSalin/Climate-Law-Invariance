@@ -27,15 +27,3 @@ def test_ground_truth_law_invariance_single_scale():
     assert np.isclose(const.loc[8.0], 8.0, atol=0.2) and np.isclose(const.loc[12.0], 12.0, atol=0.3)
     assert summary["max_abs_error_nonconstant"] < 0.05
     assert summary["coef_dist_excl_constant"][12.0] < 0.05
-
-
-def test_target_invariance_runs(l96_root):
-    from climlaw.analysis.target_invariance import run
-
-    periods = {"hist": ("hist", 10.0), "twin": ("twin", 10.0), "early": ("early", 12.0), "late": ("late", 16.0)}
-    shifts, signal = run(l96_root / "data" / "l96", periods, width=4)
-    assert set(shifts["candidate"]) == {"raw", "resid_linear", "resid_cubic", "scaled_rms"}
-    raw_late = shifts[(shifts.candidate == "raw") & (shifts.period == "late")]["w1_over_sd"].iloc[0]
-    twin = shifts[(shifts.candidate == "raw") & (shifts.period == "twin")]["w1_over_sd"].iloc[0]
-    assert raw_late > twin  # the forcing change shifts U more than internal variability
-    assert set(signal["closure"]) == {"linear", "cubic"}

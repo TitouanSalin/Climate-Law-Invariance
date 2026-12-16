@@ -1,2 +1,6 @@
-# Window protocol: sindy_param, same hyper-parameters as configs/cesm2/sindy_param.yaml
-inherit: [../cesm2/sindy_param.yaml, _window.yaml]
+# Ablation of CERA-SINDy: climate-dependent law  Xi(mu) = Xi0 + mu Xi1,
+# mu = tropical mean warming / 0.92 K  (0 = 1985-2014, 1 = 2015-2044, about 4.4 = 2071-2100).
+inherit: [sindy.yaml]
+name: sindy_param
+model:
+  dynamics: {mode: parametric}

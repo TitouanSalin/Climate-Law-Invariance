@@ -1,2 +1,10 @@
-# Window protocol: sindy, same hyper-parameters as configs/cesm2/sindy.yaml
-inherit: [../cesm2/sindy.yaml, _window.yaml]
+# CERA-SINDy: one sparse latent law shared by the two training climates, no distribution alignment.
+# Uses label-free pairs of consecutive days from both climates.
+inherit: [base.yaml]
+name: sindy
+model:
+  # the law constrains all 48 dims read by the predictor; sin/cos of the day of year are controls
+  dynamics: {enabled: true, dims: 48, degree: 2, shared: true, controls: true, param_values: [0.0, 0.92]}
+  loss: {lambda_pred: 0.1, lambda_align: 0.0, lambda_dyn: 0.3, lambda_l1: 0.001}
+train:
+  threshold: {start: 10, every: 5, stop: 40, tau: 0.05}   # thresholds at 10..40, then fine-tuning with a fixed mask

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Alignment-weight sweep of CERA-marginal on the window protocol (AMD MI100); lambda_align 0 (noalign) and
-# 0.45 (marginal) come from grid v3, this submits the intermediate weights 1e-4 ... 1e-1:
+# Alignment-weight sweep of CERA-Marginal on CESM2 (AMD MI100); lambda_align 0 (noalign) and
+# 0.45 (marginal) are part of the main grid (submit_training.sh cesm2w), this submits the intermediate weights 1e-4 ... 1e-1:
 #   bash slurm/submit_sweep_cesm2w.sh             # dry run (prints the sbatch commands)
 #   bash slurm/submit_sweep_cesm2w.sh --submit    # trainings -> latents per model -> D1-D3 (tag sweep_v1)
 #                                                 #   + latent-physics extraction (after all trainings) -> A1-A3

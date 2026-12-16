@@ -1,6 +1,0 @@
-# CERA-SINDy with a forcing-dependent law  Xi(mu) = Xi0 + mu Xi1,
-# mu = period-mean tropical warming / 0.92 K  (0 = 1985-2014, 1 = 2015-2044, about 4.4 = 2071-2100)
-inherit: [sindy.yaml]
-name: sindy_param
-model:
-  dynamics: {mode: parametric}

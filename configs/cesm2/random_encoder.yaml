@@ -1,4 +1,0 @@
-# Control for D1/D2: untrained CNN encoder (architecture prior only).
-inherit: [base.yaml]
-name: random_encoder
-train: {max_epochs: 0}

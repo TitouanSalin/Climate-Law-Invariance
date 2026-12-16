@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Compute D1 / D2 / D3 for every extracted run and baseline, then draw the figures.
 
-    python scripts/run_diagnostics.py --config configs/diagnostics/cesm2.yaml --tag v1
+    python scripts/run_diagnostics.py --config configs/diagnostics/cesm2w.yaml --tag v1
 
 Results go to $CLIMLAW_ROOT/results/<experiment>/<tag>/ ; an existing tag is never replaced
 unless --overwrite is given.
